@@ -145,8 +145,48 @@ export default function ClientCommentNotificationBell() {
       queryClient.invalidateQueries({ queryKey: ['myProjects'] });
       queryClient.invalidateQueries({ queryKey: ['myCreativeRequests'] });
     };
+    const onInternTask = (payload) => {
+      if (!payload?.leadId) return;
+      const pn = payload.projectNumber ? `#${payload.projectNumber} · ` : '';
+      const isSubmitted =
+        payload.submitted ||
+        (payload.statusUpdate && payload.status === 'Submitted');
+      if (payload.statusUpdate && !isSubmitted) {
+        queryClient.invalidateQueries({ queryKey: ['myProjects'] });
+        queryClient.invalidateQueries({ queryKey: ['myInternTasks'] });
+        return;
+      }
+      const entry = {
+        id: `intern-task-${payload.taskId || payload.leadId}-${
+          payload.at || Date.now()
+        }`,
+        kind: isSubmitted ? 'intern_submitted' : 'intern_task',
+        leadId: String(payload.leadId),
+        businessName: payload.businessName || 'Client',
+        department: 'Intern',
+        title: isSubmitted
+          ? `${pn}${payload.businessName || 'Client'} — Intern submitted work`
+          : `${pn}${payload.businessName || 'Client'} — task from ${
+              payload.fromName || 'Mentor'
+            }`,
+        at: payload.at || new Date().toISOString(),
+      };
+      setCreativeItems((prev) =>
+        [entry, ...prev.filter((x) => x.id !== entry.id)].slice(
+          0,
+          MAX_STATE_ITEMS
+        )
+      );
+      setCreativeUnread((n) => n + 1);
+      queryClient.invalidateQueries({ queryKey: ['myProjects'] });
+      queryClient.invalidateQueries({ queryKey: ['myInternTasks'] });
+    };
     socket.on('tech:creative-request', onCreative);
-    return () => socket.off('tech:creative-request', onCreative);
+    socket.on('tech:intern-task', onInternTask);
+    return () => {
+      socket.off('tech:creative-request', onCreative);
+      socket.off('tech:intern-task', onInternTask);
+    };
   }, [user?.role, queryClient]);
 
   useEffect(() => {

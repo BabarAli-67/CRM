@@ -452,6 +452,50 @@ export default function MessageToastBridge() {
       });
     };
 
+    const onInternTask = (payload) => {
+      if (role !== 'tech_team' || !payload?.leadId) return;
+      const pn = payload.projectNumber ? `#${payload.projectNumber} · ` : '';
+      const isSubmitted =
+        payload.submitted ||
+        (payload.statusUpdate && payload.status === 'Submitted');
+
+      if (payload.statusUpdate && !isSubmitted) {
+        queryClient.invalidateQueries({ queryKey: ['myProjects'] });
+        queryClient.invalidateQueries({ queryKey: ['myInternTasks'] });
+        queryClient.invalidateQueries({
+          queryKey: ['lead', payload.leadId, 'tech-portfolio'],
+        });
+        return;
+      }
+
+      pushToast({
+        toastId: `intern-task-${payload.taskId || payload.leadId}-${
+          payload.at || Date.now()
+        }`,
+        kind: isSubmitted ? 'intern_submitted' : 'intern_task',
+        leadId: payload.leadId,
+        senderName: isSubmitted
+          ? 'Intern · Work Submitted'
+          : 'Mentor · Intern Task',
+        preview: isSubmitted
+          ? `${pn}${payload.businessName || 'Client'} — Intern submitted work${
+              payload.submissionLink ? ` · ${payload.submissionLink}` : ''
+            }`
+          : `${pn}${payload.businessName || 'Client'} — ${
+              payload.notesPreview || 'New task from your mentor'
+            }`,
+        path: isSubmitted
+          ? `/dashboard/tech-team/client/${payload.leadId}`
+          : '/dashboard/tech-team/projects',
+      });
+      queryClient.invalidateQueries({ queryKey: ['myProjects'] });
+      queryClient.invalidateQueries({ queryKey: ['myInternTasks'] });
+      queryClient.invalidateQueries({ queryKey: ['myPriorityProjects'] });
+      queryClient.invalidateQueries({
+        queryKey: ['lead', payload.leadId, 'tech-portfolio'],
+      });
+    };
+
     const onCstClientState = (payload) => {
       if (role === 'cst_manager' || role === 'super_admin') {
         queryClient.invalidateQueries({ queryKey: ['cstClients'] });
@@ -496,6 +540,7 @@ export default function MessageToastBridge() {
     socket.on('tech:keywords-ranked', onKeywordsRanked);
     socket.on('tech:priority', onPriority);
     socket.on('tech:creative-request', onCreativeRequest);
+    socket.on('tech:intern-task', onInternTask);
     socket.on('cst:client-state', onCstClientState);
     return () => {
       socket.off('tech:queue-new', onQueueNew);
@@ -505,6 +550,7 @@ export default function MessageToastBridge() {
       socket.off('tech:keywords-ranked', onKeywordsRanked);
       socket.off('tech:priority', onPriority);
       socket.off('tech:creative-request', onCreativeRequest);
+      socket.off('tech:intern-task', onInternTask);
       socket.off('cst:client-state', onCstClientState);
     };
   }, [queryClient, user?.role]);

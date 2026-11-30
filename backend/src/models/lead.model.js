@@ -977,6 +977,41 @@ const leadSchema = new mongoose.Schema(
           ],
           default: undefined,
         },
+        /**
+         * Mentor (any tech JD) → Intern delegated tasks on a project.
+         */
+        internTasks: {
+          type: [
+            {
+              taskId: { type: String, required: true, trim: true },
+              assignedToUserId: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: 'User',
+                required: true,
+              },
+              assignedToName: { type: String, default: null, trim: true },
+              notes: { type: String, required: true, trim: true },
+              driveFolderLink: { type: String, default: null, trim: true },
+              createdBy: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: 'User',
+                default: null,
+              },
+              createdByName: { type: String, default: null, trim: true },
+              mentorJd: { type: String, default: null, trim: true },
+              createdAt: { type: Date, default: Date.now },
+              status: {
+                type: String,
+                enum: ['Pending', 'In Progress', 'Submitted'],
+                default: 'Pending',
+              },
+              submissionLink: { type: String, default: null, trim: true },
+              submissionNote: { type: String, default: null, trim: true },
+              submittedAt: { type: Date, default: null },
+            },
+          ],
+          default: undefined,
+        },
         gmbOpsStatus: {
           type: String,
           enum: [
@@ -1028,7 +1063,7 @@ const leadSchema = new mongoose.Schema(
           default: undefined,
         },
         /**
-         * Silent Intern → Tech Head activity copies (mentor never sees this channel).
+         * Silent Intern → Tech Head activity copies (mentor / intern UI never sees this channel).
          */
         internActivity: {
           type: [
@@ -1036,7 +1071,13 @@ const leadSchema = new mongoose.Schema(
               activityId: { type: String, required: true, trim: true },
               type: {
                 type: String,
-                enum: ['status', 'keyword', 'report', 'work_log'],
+                enum: [
+                  'status',
+                  'keyword',
+                  'report',
+                  'work_log',
+                  'intern_task',
+                ],
                 default: 'work_log',
               },
               summary: { type: String, required: true, trim: true },
@@ -1052,6 +1093,16 @@ const leadSchema = new mongoose.Schema(
                 default: null,
               },
               mentorName: { type: String, default: null, trim: true },
+              mentorJd: { type: String, default: null, trim: true },
+              taskId: { type: String, default: null, trim: true },
+              event: {
+                type: String,
+                enum: ['assigned', 'started', 'submitted'],
+                default: undefined,
+              },
+              instructions: { type: String, default: null, trim: true },
+              status: { type: String, default: null, trim: true },
+              submissionLink: { type: String, default: null, trim: true },
               createdAt: { type: Date, default: Date.now },
             },
           ],

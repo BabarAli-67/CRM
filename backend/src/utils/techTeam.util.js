@@ -418,6 +418,23 @@ export const toTechSafeClient = (lead) => {
             submittedAt: row.submittedAt || null,
           }))
         : [],
+      internTasks: Array.isArray(obj.handover?.internTasks)
+        ? obj.handover.internTasks.map((row) => ({
+            taskId: row.taskId,
+            assignedToUserId: row.assignedToUserId || null,
+            assignedToName: row.assignedToName || null,
+            notes: row.notes || null,
+            driveFolderLink: row.driveFolderLink || null,
+            createdBy: row.createdBy || null,
+            createdByName: row.createdByName || null,
+            mentorJd: row.mentorJd || null,
+            createdAt: row.createdAt || null,
+            status: row.status || 'Pending',
+            submissionLink: row.submissionLink || null,
+            submissionNote: row.submissionNote || null,
+            submittedAt: row.submittedAt || null,
+          }))
+        : [],
       // internActivity NEVER returned here — mentors must not see Tech Head mirror metadata.
     },
     unreadCommentCount: obj.unreadCommentCount,
@@ -644,11 +661,13 @@ export const appendInternActivityIfNeeded = async ({
 
   let mentorName = null;
   let mentorId = refId(actor.assignedMentorId) || null;
+  let mentorJd = null;
   if (mentorId && User) {
     const mentor = await User.findById(mentorId)
-      .select('fullName username')
+      .select('fullName username jd')
       .lean();
     mentorName = mentor?.fullName || mentor?.username || null;
+    mentorJd = mentor?.jd || null;
   }
 
   lead.handover.internActivity.push({
@@ -659,9 +678,69 @@ export const appendInternActivityIfNeeded = async ({
     internName: actor.fullName || actor.username || 'Intern',
     mentorId: mentorId || undefined,
     mentorName,
+    mentorJd,
     createdAt: new Date(),
   });
   return true;
+};
+
+/**
+ * Silent Tech Head mirror for mentor → intern task assign / start / submit.
+ * Never returned via toTechSafeClient; mentors/interns must not learn of this channel.
+ */
+export const appendSilentInternTaskActivity = ({
+  lead,
+  intern,
+  mentor,
+  task,
+  event,
+  summary,
+}) => {
+  if (!lead || !intern || !task) return null;
+  if (!lead.handover) lead.handover = {};
+  if (!Array.isArray(lead.handover.internActivity)) {
+    lead.handover.internActivity = [];
+  }
+
+  const mentorName =
+    mentor?.fullName ||
+    mentor?.username ||
+    task.createdByName ||
+    'Mentor';
+  const mentorJd = mentor?.jd || task.mentorJd || null;
+  const internName =
+    intern.fullName || intern.username || task.assignedToName || 'Intern';
+  const status = task.status || 'Pending';
+  const instructions = String(task.notes || '').trim() || null;
+  const submissionLink = task.submissionLink || null;
+
+  const row = {
+    activityId: `ia-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    type: 'intern_task',
+    summary:
+      String(summary || '').trim() ||
+      (event === 'assigned'
+        ? 'Intern task assigned'
+        : event === 'started'
+          ? 'Intern started work'
+          : event === 'submitted'
+            ? 'Intern submitted work'
+            : 'Intern task update'),
+    internId: intern._id || task.assignedToUserId,
+    internName,
+    mentorId: mentor?._id || task.createdBy || undefined,
+    mentorName,
+    mentorJd,
+    taskId: task.taskId || undefined,
+    event: event || undefined,
+    instructions,
+    status,
+    submissionLink: submissionLink || undefined,
+    createdAt: new Date(),
+  };
+
+  lead.handover.internActivity.push(row);
+  return row;
 };
 
 /** Display labels for Tech project statuses. */

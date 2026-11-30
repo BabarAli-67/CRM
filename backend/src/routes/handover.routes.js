@@ -44,6 +44,10 @@ import {
   createCreativeRequest,
   updateCreativeRequestStatus,
   getMyCreativeRequests,
+  getMyInterns,
+  createInternTask,
+  updateInternTaskStatus,
+  getMyInternTasks,
   updateMilestone,
   reassignHandover,
 } from '../controllers/handover.controller.js';
@@ -120,6 +124,10 @@ router.get(
   restrictTo('tech_team'),
   getMyCreativeRequests
 );
+
+router.get('/my-interns', restrictTo('tech_team'), getMyInterns);
+
+router.get('/my-intern-tasks', restrictTo('tech_team'), getMyInternTasks);
 
 router.get(
   '/comment-notifications',
@@ -311,6 +319,18 @@ router.patch(
   '/:id/creative-requests/:requestId/status',
   restrictTo('tech_team', 'tech_head'),
   updateCreativeRequestStatus
+);
+
+router.post(
+  '/:id/intern-tasks',
+  restrictTo('tech_team'),
+  createInternTask
+);
+
+router.patch(
+  '/:id/intern-tasks/:taskId/status',
+  restrictTo('tech_team', 'tech_head'),
+  updateInternTaskStatus
 );
 
 router.patch(

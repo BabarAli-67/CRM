@@ -941,6 +941,7 @@ export const getInternActivity = asyncHandler(async (req, res) => {
     for (const row of rows) {
       const internName = row.internName || 'Intern';
       const mentorName = row.mentorName || 'Supervisor';
+      const mentorJd = row.mentorJd || null;
       items.push({
         leadId: String(lead._id),
         businessName: lead.businessName || 'Client',
@@ -956,8 +957,16 @@ export const getInternActivity = asyncHandler(async (req, res) => {
         internName,
         mentorId: row.mentorId,
         mentorName,
+        mentorJd,
+        taskId: row.taskId || null,
+        event: row.event || null,
+        instructions: row.instructions || null,
+        status: row.status || null,
+        submissionLink: row.submissionLink || null,
         createdAt: row.createdAt,
-        tag: `[Intern Update • ${internName} • Under ${mentorName}]`,
+        tag: mentorJd
+          ? `[Intern Update • ${internName} • Under ${mentorName} · ${mentorJd}]`
+          : `[Intern Update • ${internName} • Under ${mentorName}]`,
       });
     }
   }

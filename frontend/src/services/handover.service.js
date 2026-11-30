@@ -331,6 +331,45 @@ export const updateCreativeRequestStatus = async (
   return response.data.data.lead;
 };
 
+/** Mentor — Interns assigned under the logged-in specialist. */
+export const getMyInterns = async () => {
+  const response = await api.get('/handover/my-interns');
+  return response.data.data.interns || [];
+};
+
+/** Intern — mentor-assigned tasks for My Projects. */
+export const getMyInternTasks = async () => {
+  const response = await api.get('/handover/my-intern-tasks');
+  return response.data.data.tasks || [];
+};
+
+/** Mentor — assign work to an Intern on a project. */
+export const createInternTask = async (leadId, payload) => {
+  const response = await api.post(`/handover/${leadId}/intern-tasks`, payload);
+  return response.data.data;
+};
+
+/** Intern / mentor — update intern task status (optional submission link/note). */
+export const updateInternTaskStatus = async (
+  leadId,
+  taskId,
+  status,
+  extra = {}
+) => {
+  const body = { status };
+  if (extra.submissionLink != null) {
+    body.submissionLink = extra.submissionLink;
+  }
+  if (extra.submissionNote != null) {
+    body.submissionNote = extra.submissionNote;
+  }
+  const response = await api.patch(
+    `/handover/${leadId}/intern-tasks/${taskId}/status`,
+    body
+  );
+  return response.data.data.lead;
+};
+
 /** Super Admin override (Phase 3.4.3) — requires overrideReason. */
 export const reassignHandover = async (leadId, payload) => {
   const response = await api.patch(`/handover/${leadId}/reassign`, payload);

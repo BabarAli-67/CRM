@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import AssignInternButton from './AssignInternButton.component.jsx';
 import ProjectNumberBadge from './ProjectNumberBadge.jsx';
 import {
   getMyCreativeRequests,
@@ -346,6 +347,18 @@ export default function SeoCreativeTaskCards({
                       <p className="mt-1 text-sm text-zinc-500">—</p>
                     )}
                   </div>
+
+                  {view === 'active' ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <AssignInternButton
+                        lead={{
+                          _id: task.leadId,
+                          businessName: task.businessName,
+                        }}
+                        compact
+                      />
+                    </div>
+                  ) : null}
 
                   {view === 'active' ? (
                     <CreativeTaskActions task={task} mutation={mutation} />

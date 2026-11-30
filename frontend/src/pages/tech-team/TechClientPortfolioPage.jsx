@@ -9,6 +9,9 @@ import LivePortfolioSection, {
 import DevelopedWebsiteUrlField from '../../components/tech/DevelopedWebsiteUrlField.component.jsx';
 import ProjectNumberBadge from '../../components/tech/ProjectNumberBadge.jsx';
 import { PriorityPill } from '../../components/tech/PriorityToggleButton.component.jsx';
+import AssignInternButton, {
+  MentorInternTasksPanel,
+} from '../../components/tech/AssignInternButton.component.jsx';
 import SeoCreativeRequestButton, {
   CreativeRequestsPanel,
   SeoCreativeRequestsList,
@@ -179,6 +182,15 @@ export default function TechClientPortfolioPage() {
 
             <TechProjectWorkScope lead={lead} />
 
+            {user?.jd !== 'Intern' ? (
+              <div className="flex flex-wrap gap-2">
+                <AssignInternButton
+                  lead={lead}
+                  onSubmitted={onLeadUpdated}
+                />
+              </div>
+            ) : null}
+
             {workspaceJd === 'Developer' ? (
               <DevelopedWebsiteUrlField
                 leadId={lead._id}
@@ -204,6 +216,13 @@ export default function TechClientPortfolioPage() {
                 onLeadUpdated={onLeadUpdated}
               />
             )}
+
+            {user?.jd !== 'Intern' ? (
+              <MentorInternTasksPanel
+                lead={lead}
+                viewerUserId={user?._id || user?.id}
+              />
+            ) : null}
 
             <div
               role="tablist"

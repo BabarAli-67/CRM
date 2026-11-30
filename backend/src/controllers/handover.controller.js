@@ -14,6 +14,7 @@ import { emitToUser } from '../sockets/ioInstance.util.js';
 import { computeRetentionAlertAt } from '../utils/contract.util.js';
 import {
   appendInternActivityIfNeeded,
+  appendSilentInternTaskActivity,
   applyDeveloperToSeoHandover,
   emitToAllTechHeads,
   emitTechProjectSync,
@@ -3277,7 +3278,7 @@ export const assignHandover = asyncHandler(async (req, res) => {
 });
 
 const MY_PROJECTS_SELECT =
-  'businessName serviceAreas websiteLink servicesOffered socialLinks gmbLink handover.onboardingNotes handover.cstStatus handover.techStatus handover.clientOpsStatus handover.clientStatus handover.isPriority handover.priorityAssignedAt handover.developedWebsiteUrl handover.gmbOpsStatus handover.websiteSeoOpsStatus handover.projectNumber handover.assignedAt handover.completedAt handover.assignedTechId handover.assignedTechIds handover.upsellLedger handover.upscale handover.upscaleNotes handover.comments handover.portfolioKeywords handover.monthlyReports handover.techTaskNotes handover.creativeRequests handover.keywordsRankedConfirmation handover.developerHandoffs createdAt updatedAt';
+  'businessName serviceAreas websiteLink servicesOffered socialLinks gmbLink handover.onboardingNotes handover.cstStatus handover.techStatus handover.clientOpsStatus handover.clientStatus handover.isPriority handover.priorityAssignedAt handover.developedWebsiteUrl handover.gmbOpsStatus handover.websiteSeoOpsStatus handover.projectNumber handover.assignedAt handover.completedAt handover.assignedTechId handover.assignedTechIds handover.upsellLedger handover.upscale handover.upscaleNotes handover.comments handover.portfolioKeywords handover.monthlyReports handover.techTaskNotes handover.creativeRequests handover.internTasks handover.keywordsRankedConfirmation handover.developerHandoffs createdAt updatedAt';
 
 const normalizeDevelopedWebsiteUrl = (raw) => {
   const trimmed = String(raw || '').trim();
@@ -3758,6 +3759,400 @@ export const getMyCreativeRequests = asyncHandler(async (req, res) => {
 
   res.status(200).json(
     new ApiResponse(200, { tasks }, 'My creative requests retrieved')
+  );
+});
+
+const MENTOR_ELIGIBLE_JDS = new Set([
+  'Developer',
+  'SEO Expert',
+  'Content Writer',
+  'Graphic Designer',
+  'Social Media Manager',
+]);
+
+const INTERN_TASK_STATUSES = new Set(['Pending', 'In Progress', 'Submitted']);
+
+const normalizeInternTaskStatus = (raw) => {
+  const value = String(raw || '').trim();
+  return INTERN_TASK_STATUSES.has(value) ? value : null;
+};
+
+/**
+ * GET /handover/my-interns — Interns assigned to the logged-in mentor.
+ */
+export const getMyInterns = asyncHandler(async (req, res) => {
+  if (req.user.role !== 'tech_team' || req.user.jd === 'Intern') {
+    throw new ApiError(403, 'Only mentors can list assigned interns');
+  }
+  if (!MENTOR_ELIGIBLE_JDS.has(String(req.user.jd || ''))) {
+    throw new ApiError(403, 'Only tech mentors can list assigned interns');
+  }
+
+  const interns = await User.find({
+    role: 'tech_team',
+    status: 'approved',
+    jd: 'Intern',
+    assignedMentorId: req.user._id,
+  })
+    .select('fullName username jd assignedMentorId')
+    .sort({ fullName: 1 });
+
+  res.status(200).json(
+    new ApiResponse(200, { interns }, 'Assigned interns retrieved')
+  );
+});
+
+/**
+ * POST /handover/:id/intern-tasks — Mentor delegates work to an assigned Intern.
+ */
+export const createInternTask = asyncHandler(async (req, res) => {
+  const assignToUserId = String(req.body?.assignToUserId || '').trim();
+  const notes = String(req.body?.notes || '').trim();
+  const driveFolderLink = String(req.body?.driveFolderLink || '').trim();
+
+  if (!assignToUserId) throw new ApiError(400, 'Select an intern');
+  if (!notes) throw new ApiError(400, 'Task instructions are required');
+
+  if (req.user.role !== 'tech_team' || req.user.jd === 'Intern') {
+    throw new ApiError(403, 'Only mentors can assign intern tasks');
+  }
+  if (!MENTOR_ELIGIBLE_JDS.has(String(req.user.jd || ''))) {
+    throw new ApiError(403, 'Only tech mentors can assign intern tasks');
+  }
+
+  const lead = await Lead.findOne({
+    _id: req.params.id,
+    stage: 'closed_sale',
+    ...TECH_NON_EXPIRED_CLAUSE,
+    ...TECH_CST_ACTIVE_CLAUSE,
+  });
+  if (!lead) throw new ApiError(404, 'Client not found');
+  if (!isUserAssignedTech(lead, req.user._id)) {
+    throw new ApiError(403, 'You can only assign interns on your projects');
+  }
+
+  const intern = await User.findOne({
+    _id: assignToUserId,
+    role: 'tech_team',
+    status: 'approved',
+    jd: 'Intern',
+    assignedMentorId: req.user._id,
+  }).select('_id fullName username jd assignedMentorId');
+  if (!intern) {
+    throw new ApiError(400, 'Assignee must be an Intern reporting to you');
+  }
+
+  if (!lead.handover) lead.handover = {};
+  if (!isUserAssignedTech(lead, intern._id)) {
+    if (!Array.isArray(lead.handover.assignedTechIds)) {
+      lead.handover.assignedTechIds = [];
+    }
+    lead.handover.assignedTechIds.push(intern._id);
+    if (!lead.handover.assignedTechId) {
+      lead.handover.assignedTechId = intern._id;
+    }
+  }
+
+  const task = {
+    taskId: randomUUID(),
+    assignedToUserId: intern._id,
+    assignedToName: intern.fullName || intern.username || 'Intern',
+    notes,
+    driveFolderLink: driveFolderLink || null,
+    createdBy: req.user._id,
+    createdByName: req.user.fullName || req.user.username || 'Mentor',
+    mentorJd: req.user.jd || null,
+    createdAt: new Date(),
+    status: 'Pending',
+  };
+
+  if (!Array.isArray(lead.handover.internTasks)) {
+    lead.handover.internTasks = [];
+  }
+  lead.handover.internTasks.push(task);
+
+  const activityRow = appendSilentInternTaskActivity({
+    lead,
+    intern,
+    mentor: req.user,
+    task,
+    event: 'assigned',
+    summary: `Task assigned to ${
+      intern.fullName || intern.username || 'Intern'
+    }`,
+  });
+
+  await lead.save();
+
+  const payload = {
+    leadId: String(lead._id),
+    taskId: task.taskId,
+    businessName: lead.businessName || 'Client',
+    projectNumber: lead.handover?.projectNumber || null,
+    notesPreview: notes.slice(0, 140),
+    driveFolderLink: task.driveFolderLink,
+    status: task.status,
+    fromName: task.createdByName,
+    mentorJd: task.mentorJd,
+    at: task.createdAt,
+  };
+  emitToUser(String(intern._id), 'tech:intern-task', payload);
+
+  await emitTechProjectSync(User, lead, {
+    reason: 'intern-task',
+    actorId: req.user._id,
+    alsoNotifyUserIds: [String(intern._id)],
+  });
+
+  if (activityRow) {
+    await emitToAllTechHeads(User, 'tech:intern-activity', {
+      leadId: String(lead._id),
+      businessName: lead.businessName || 'Client',
+      projectNumber: lead.handover?.projectNumber || null,
+      activityId: activityRow.activityId,
+      event: 'assigned',
+      status: task.status,
+      internName: activityRow.internName,
+      mentorName: activityRow.mentorName,
+      mentorJd: activityRow.mentorJd,
+      at: activityRow.createdAt,
+    });
+  }
+
+  res.status(201).json(
+    new ApiResponse(
+      201,
+      { lead: toTechSafeClient(lead), task },
+      'Intern task assigned'
+    )
+  );
+});
+
+/**
+ * PATCH /handover/:id/intern-tasks/:taskId/status
+ * Intern: Start Work → In Progress; Submit Work → Submitted + link/note.
+ */
+export const updateInternTaskStatus = asyncHandler(async (req, res) => {
+  const next = normalizeInternTaskStatus(req.body?.status);
+  if (!next) {
+    throw new ApiError(
+      400,
+      "status must be 'Pending', 'In Progress', or 'Submitted'"
+    );
+  }
+
+  const submissionLink = String(req.body?.submissionLink || '').trim();
+  const submissionNote = String(req.body?.submissionNote || '').trim();
+
+  const lead = await Lead.findOne({
+    _id: req.params.id,
+    stage: 'closed_sale',
+    ...TECH_NON_EXPIRED_CLAUSE,
+    ...TECH_CST_ACTIVE_CLAUSE,
+  });
+  if (!lead) throw new ApiError(404, 'Client not found');
+  if (!lead.handover) lead.handover = {};
+
+  const tasks = Array.isArray(lead.handover.internTasks)
+    ? lead.handover.internTasks
+    : [];
+  const task = tasks.find(
+    (row) => String(row.taskId) === String(req.params.taskId)
+  );
+  if (!task) throw new ApiError(404, 'Intern task not found');
+
+  const assigneeId = String(task.assignedToUserId || '');
+  const isAssignee =
+    req.user.role === 'tech_team' &&
+    req.user.jd === 'Intern' &&
+    assigneeId === String(req.user._id);
+  const isMentor =
+    req.user.role === 'tech_team' &&
+    task.createdBy &&
+    String(task.createdBy) === String(req.user._id);
+
+  if (!isAssignee && !isMentor && req.user.role !== 'tech_head') {
+    throw new ApiError(403, 'Not allowed to update this intern task');
+  }
+
+  const current = task.status || 'Pending';
+
+  if (isAssignee) {
+    if (
+      next === 'In Progress' &&
+      current !== 'Pending' &&
+      current !== 'In Progress'
+    ) {
+      throw new ApiError(400, 'Can only start work from Pending');
+    }
+    if (next === 'Submitted') {
+      if (current === 'Pending') {
+        throw new ApiError(400, 'Start work before submitting');
+      }
+      const link = submissionLink || String(task.submissionLink || '').trim();
+      if (!link) {
+        throw new ApiError(
+          400,
+          'Paste your finished work link before submitting'
+        );
+      }
+      task.submissionLink = link;
+      task.submissionNote = submissionNote || null;
+      task.submittedAt = new Date();
+    }
+    if (next === 'Pending') {
+      throw new ApiError(400, 'Cannot move status back to Pending');
+    }
+  } else if (next === 'Submitted') {
+    if (submissionLink) task.submissionLink = submissionLink;
+    if (submissionNote) task.submissionNote = submissionNote;
+    if (submissionLink || submissionNote) {
+      task.submittedAt = task.submittedAt || new Date();
+    }
+  }
+
+  task.status = next;
+  lead.markModified('handover.internTasks');
+
+  let activityRow = null;
+  if (isAssignee && (next === 'In Progress' || next === 'Submitted')) {
+    const event = next === 'Submitted' ? 'submitted' : 'started';
+    activityRow = appendSilentInternTaskActivity({
+      lead,
+      intern: req.user,
+      mentor: {
+        _id: task.createdBy,
+        fullName: task.createdByName,
+        jd: task.mentorJd,
+      },
+      task,
+      event,
+      summary:
+        next === 'Submitted'
+          ? `${req.user.fullName || req.user.username || 'Intern'} submitted work`
+          : `${req.user.fullName || req.user.username || 'Intern'} started work`,
+    });
+  }
+
+  await lead.save();
+
+  const notifyIds = new Set([assigneeId].filter(Boolean));
+  if (task.createdBy) notifyIds.add(String(task.createdBy));
+
+  await emitTechProjectSync(User, lead, {
+    reason:
+      next === 'Submitted' ? 'intern-task-submitted' : 'intern-task-status',
+    actorId: req.user._id,
+    alsoNotifyUserIds: [...notifyIds],
+  });
+
+  const fromName = req.user.fullName || req.user.username || 'Tech';
+  const at = new Date();
+  for (const uid of notifyIds) {
+    if (uid === String(req.user._id)) continue;
+    const isMentorNotify =
+      next === 'Submitted' &&
+      isAssignee &&
+      task.createdBy &&
+      uid === String(task.createdBy);
+    emitToUser(uid, 'tech:intern-task', {
+      leadId: String(lead._id),
+      taskId: task.taskId,
+      businessName: lead.businessName || 'Client',
+      projectNumber: lead.handover?.projectNumber || null,
+      status: next,
+      fromName,
+      at,
+      statusUpdate: true,
+      submitted: Boolean(isMentorNotify),
+      submissionLink: task.submissionLink || null,
+      notesPreview: isMentorNotify
+        ? 'Intern submitted work'
+        : undefined,
+    });
+  }
+
+  if (activityRow) {
+    await emitToAllTechHeads(User, 'tech:intern-activity', {
+      leadId: String(lead._id),
+      businessName: lead.businessName || 'Client',
+      projectNumber: lead.handover?.projectNumber || null,
+      activityId: activityRow.activityId,
+      event: activityRow.event,
+      status: task.status,
+      internName: activityRow.internName,
+      mentorName: activityRow.mentorName,
+      mentorJd: activityRow.mentorJd,
+      submissionLink: activityRow.submissionLink || null,
+      at: activityRow.createdAt,
+    });
+  }
+
+  res.status(200).json(
+    new ApiResponse(
+      200,
+      { lead: toTechSafeClient(lead), task },
+      next === 'Submitted' ? 'Work submitted' : 'Intern task status updated'
+    )
+  );
+});
+
+/**
+ * GET /handover/my-intern-tasks — Intern inbox (privacy-safe).
+ */
+export const getMyInternTasks = asyncHandler(async (req, res) => {
+  if (req.user.role !== 'tech_team' || req.user.jd !== 'Intern') {
+    throw new ApiError(403, 'Intern tasks are only available to Interns');
+  }
+
+  const uid = req.user._id;
+  const leads = await Lead.find({
+    stage: 'closed_sale',
+    ...TECH_NON_EXPIRED_CLAUSE,
+    ...TECH_CST_ACTIVE_CLAUSE,
+    'handover.internTasks.assignedToUserId': uid,
+  })
+    .select(
+      'businessName handover.projectNumber handover.internTasks handover.cstStatus handover.techStatus'
+    )
+    .sort({ updatedAt: -1 });
+
+  const tasks = [];
+  for (const lead of leads) {
+    const rows = Array.isArray(lead.handover?.internTasks)
+      ? lead.handover.internTasks
+      : [];
+    for (const row of rows) {
+      if (String(row.assignedToUserId) !== String(uid)) continue;
+      tasks.push({
+        taskId: row.taskId,
+        leadId: String(lead._id),
+        businessName: lead.businessName || 'Client',
+        projectNumber:
+          typeof lead.handover?.projectNumber === 'number' &&
+          lead.handover.projectNumber > 0
+            ? lead.handover.projectNumber
+            : null,
+        notes: row.notes || '',
+        driveFolderLink: row.driveFolderLink || null,
+        status: row.status || 'Pending',
+        createdByName: row.createdByName || 'Mentor',
+        mentorJd: row.mentorJd || null,
+        createdAt: row.createdAt || null,
+        submissionLink: row.submissionLink || null,
+        submissionNote: row.submissionNote || null,
+        submittedAt: row.submittedAt || null,
+      });
+    }
+  }
+
+  tasks.sort(
+    (a, b) =>
+      new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  );
+
+  res.status(200).json(
+    new ApiResponse(200, { tasks }, 'My intern tasks retrieved')
   );
 });
 

@@ -8,6 +8,10 @@ import DevelopedWebsiteUrlField, {
 } from '../../components/tech/DevelopedWebsiteUrlField.component.jsx';
 import ProjectNumberBadge from '../../components/tech/ProjectNumberBadge.jsx';
 import { PriorityPill } from '../../components/tech/PriorityToggleButton.component.jsx';
+import AssignInternButton, {
+  MentorInternTaskBadges,
+} from '../../components/tech/AssignInternButton.component.jsx';
+import InternTaskCards from '../../components/tech/InternTaskCards.component.jsx';
 import SeoCreativeRequestButton from '../../components/tech/SeoCreativeRequestButton.component.jsx';
 import SeoCreativeTaskCards, {
   CREATIVE_JDS,
@@ -18,6 +22,7 @@ import useAuth from '../../hooks/useAuth.hook.js';
 import {
   getMyCompletedProjects,
   getMyCreativeRequests,
+  getMyInternTasks,
   getMyProjects,
   getMyTaskStats,
 } from '../../services/handover.service.js';
@@ -82,7 +87,9 @@ export default function MyProjectsPage() {
   const { user } = useAuth();
   const workspaceJd = resolveTechWorkspaceJd(user);
   const workspaceMeta = getWorkspaceMeta(workspaceJd);
-  const isCreativeRole = CREATIVE_JDS.has(workspaceJd);
+  const isIntern = user?.jd === 'Intern';
+  const isCreativeRole = !isIntern && CREATIVE_JDS.has(workspaceJd);
+  const usesTaskInbox = isIntern || isCreativeRole;
   const [searchParams, setSearchParams] = useSearchParams();
   const view =
     searchParams.get('view') === 'completed' ? 'completed' : 'active';
@@ -101,6 +108,7 @@ export default function MyProjectsPage() {
     queryKey: ['myProjects'],
     queryFn: getMyProjects,
     refetchInterval: 30_000,
+    enabled: !usesTaskInbox,
   });
 
   const {
@@ -112,19 +120,27 @@ export default function MyProjectsPage() {
     queryKey: ['myCompletedProjects'],
     queryFn: getMyCompletedProjects,
     refetchInterval: 30_000,
+    enabled: !usesTaskInbox,
   });
 
   const { data: taskStats } = useQuery({
     queryKey: ['myTaskStats'],
     queryFn: getMyTaskStats,
     refetchInterval: 30_000,
-    enabled: !isCreativeRole,
+    enabled: !usesTaskInbox,
   });
 
   const { data: creativeTasks = [] } = useQuery({
     queryKey: ['myCreativeRequests'],
     queryFn: getMyCreativeRequests,
     enabled: isCreativeRole,
+    refetchInterval: 15_000,
+  });
+
+  const { data: internTasks = [] } = useQuery({
+    queryKey: ['myInternTasks'],
+    queryFn: getMyInternTasks,
+    enabled: isIntern,
     refetchInterval: 15_000,
   });
 
@@ -141,12 +157,29 @@ export default function MyProjectsPage() {
     [creativeTasks]
   );
 
-  const activeTabCount = isCreativeRole
-    ? creativeActiveCount
-    : activeProjects.length;
-  const completedTabCount = isCreativeRole
-    ? creativeCompletedCount
-    : completedProjects.length;
+  const internActiveCount = useMemo(
+    () =>
+      internTasks.filter((task) => (task.status || 'Pending') !== 'Submitted')
+        .length,
+    [internTasks]
+  );
+  const internCompletedCount = useMemo(
+    () =>
+      internTasks.filter((task) => (task.status || 'Pending') === 'Submitted')
+        .length,
+    [internTasks]
+  );
+
+  const activeTabCount = isIntern
+    ? internActiveCount
+    : isCreativeRole
+      ? creativeActiveCount
+      : activeProjects.length;
+  const completedTabCount = isIntern
+    ? internCompletedCount
+    : isCreativeRole
+      ? creativeCompletedCount
+      : completedProjects.length;
 
   const projects = view === 'completed' ? completedProjects : activeProjects;
   const isLoading = view === 'completed' ? completedLoading : activeLoading;
@@ -211,13 +244,15 @@ export default function MyProjectsPage() {
             My projects
           </h2>
           <p className="mt-1 text-sm text-zinc-500">
-            {isCreativeRole
-              ? 'SEO requests assigned to you · work briefs only (no billing, phones, or emails)'
-              : 'Assigned to you by Tech Head · work fields only (no billing) · newest first'}
+            {isIntern
+              ? 'Tasks from your mentor · work briefs only (no billing, phones, or emails)'
+              : isCreativeRole
+                ? 'SEO requests assigned to you · work briefs only (no billing, phones, or emails)'
+                : 'Assigned to you by Tech Head · work fields only (no billing) · newest first'}
           </p>
         </div>
 
-        {!isCreativeRole ? (
+        {!usesTaskInbox ? (
           <div className="mb-5 grid gap-3 sm:grid-cols-3">
             {[
               {
@@ -285,11 +320,13 @@ export default function MyProjectsPage() {
           </button>
         </div>
 
+        {isIntern ? <InternTaskCards view={view} /> : null}
+
         {isCreativeRole ? (
           <SeoCreativeTaskCards workspaceJd={workspaceJd} view={view} />
         ) : null}
 
-        {!isCreativeRole ? (
+        {!usesTaskInbox ? (
           <TechProjectsFilterBar
             search={search}
             onSearchChange={setSearch}
@@ -308,7 +345,7 @@ export default function MyProjectsPage() {
           />
         ) : null}
 
-        {isCreativeRole ? null : isLoading ? (
+        {usesTaskInbox ? null : isLoading ? (
           <p className="py-12 text-center text-sm text-zinc-500">Loading…</p>
         ) : isError ? (
           <p className="py-12 text-center text-sm text-red-400">
@@ -383,6 +420,10 @@ export default function MyProjectsPage() {
                         handover={project.handover}
                         className="mt-2"
                       />
+                      <MentorInternTaskBadges
+                        lead={project}
+                        viewerUserId={user?._id || user?.id}
+                      />
                       <div className="mt-3 flex flex-wrap items-center gap-2">
                         {workspaceMeta.cardPrimaryLabel ? (
                           waitingForDeveloper ? (
@@ -423,6 +464,9 @@ export default function MyProjectsPage() {
                             </span>
                           ) : null}
                         </Link>
+                        {view === 'active' ? (
+                          <AssignInternButton lead={project} />
+                        ) : null}
                       </div>
                     </div>
                     <div className="flex flex-col items-end gap-1.5 text-sm">
