@@ -32,14 +32,6 @@ export const TECH_HEAD_FROM = {
     to: '/dashboard/tech-head/completed',
     label: 'Back to Completed Projects',
   },
-  'team-comments': {
-    to: '/dashboard/tech-head/team-comments',
-    label: 'Back to Team Comments',
-  },
-  'cst-comments': {
-    to: '/dashboard/tech-head/escalations',
-    label: 'Back to CST Comments',
-  },
 };
 
 export const resolveTechTeamBackNav = (fromParam) =>

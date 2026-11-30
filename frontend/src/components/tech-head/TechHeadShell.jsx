@@ -7,8 +7,6 @@ import {
   LayoutTemplate,
   Users,
   FolderKanban,
-  MessageSquare,
-  MessageSquareWarning,
   UserRound,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -65,18 +63,6 @@ export default function TechHeadShell({ title, children }) {
         label: 'Mockup',
         icon: LayoutTemplate,
         badge: mockupBadges?.actionable ?? 0,
-      },
-      {
-        to: '/dashboard/tech-head/escalations',
-        label: 'CST Comments',
-        icon: MessageSquareWarning,
-        badge: badges?.escalationUnread ?? 0,
-      },
-      {
-        to: '/dashboard/tech-head/team-comments',
-        label: 'Team Comments',
-        icon: MessageSquare,
-        badge: badges?.teamCommentUnread ?? 0,
       },
       {
         to: '/dashboard/tech-head/intern-activity',
