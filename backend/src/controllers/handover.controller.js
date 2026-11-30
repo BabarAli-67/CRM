@@ -1985,19 +1985,8 @@ export const addClientComment = asyncHandler(async (req, res) => {
       .replace(/\\/g, '/'),
   }));
 
-  // Lane privacy for CST ↔ Tech Head vs Tech Head ↔ Specialists
-  let visibility = 'both';
-  if (role === 'cst_manager' || role === 'super_admin') {
-    visibility = 'cst';
-  } else if (role === 'tech_team') {
-    visibility = 'tech';
-  } else if (role === 'tech_head') {
-    const hasTechMention = mentions.some((m) => m.role === 'tech_team');
-    const hasCstMention = mentions.some((m) => m.role === 'cst_manager');
-    if (hasTechMention && hasCstMention) visibility = 'both';
-    else if (hasTechMention) visibility = 'tech';
-    else visibility = 'cst';
-  }
+  // Unified project thread — every linked role sees the same Comments section.
+  const visibility = 'both';
 
   if (!lead.handover) lead.handover = {};
 
@@ -2096,6 +2085,7 @@ export const addClientComment = asyncHandler(async (req, res) => {
     at: comment.createdAt,
   };
 
+  // Notify everyone linked to the project (even without @mention).
   const recipientIds = new Set();
   for (const m of mentions) {
     if (String(m.userId) !== String(req.user._id)) {
@@ -2103,49 +2093,41 @@ export const addClientComment = asyncHandler(async (req, res) => {
     }
   }
 
-  if (authorRole === 'cst_manager') {
-    // Always notify every Tech Head (with or without @Tech Head).
-    // Never ping individual specialists from CST.
-    const techHeads = await User.find({
-      role: 'tech_head',
+  const [techHeads, cstManagers] = await Promise.all([
+    User.find({ role: 'tech_head', status: 'approved' }).select('_id'),
+    User.find({ role: 'cst_manager', status: 'approved' }).select('_id'),
+  ]);
+  for (const u of techHeads) {
+    if (String(u._id) !== String(req.user._id)) {
+      recipientIds.add(String(u._id));
+    }
+  }
+  for (const u of cstManagers) {
+    if (String(u._id) !== String(req.user._id)) {
+      recipientIds.add(String(u._id));
+    }
+  }
+
+  const assignedIds = getAssignedTechIdList(lead);
+  for (const techId of assignedIds) {
+    if (techId !== String(req.user._id)) {
+      recipientIds.add(techId);
+    }
+  }
+
+  // Mentors of assigned Interns also get project comment alerts.
+  if (assignedIds.length) {
+    const assignedUsers = await User.find({
+      _id: { $in: assignedIds },
+      role: 'tech_team',
       status: 'approved',
-    }).select('_id');
-    for (const u of techHeads) {
-      if (String(u._id) !== String(req.user._id)) {
-        recipientIds.add(String(u._id));
+    }).select('_id jd assignedMentorId');
+    for (const u of assignedUsers) {
+      if (u.jd !== 'Intern') continue;
+      const mentorId = String(u.assignedMentorId || '');
+      if (mentorId && mentorId !== String(req.user._id)) {
+        recipientIds.add(mentorId);
       }
-    }
-  } else if (authorRole === 'tech_team') {
-    // Always notify every Tech Head — never expose Tech Team replies to CST.
-    const techHeads = await User.find({
-      role: 'tech_head',
-      status: 'approved',
-    }).select('_id');
-    for (const u of techHeads) {
-      if (String(u._id) !== String(req.user._id)) {
-        recipientIds.add(String(u._id));
-      }
-    }
-  } else if (authorRole === 'tech_head') {
-    // Notify by lane: CST-facing vs Tech-facing (or both).
-    if (visibility === 'cst' || visibility === 'both') {
-      const cstManagers = await User.find({
-        role: 'cst_manager',
-        status: 'approved',
-      }).select('_id');
-      for (const u of cstManagers) {
-        if (String(u._id) !== String(req.user._id)) {
-          recipientIds.add(String(u._id));
-        }
-      }
-    }
-    if (visibility === 'tech' || visibility === 'both') {
-      for (const techId of getAssignedTechIdList(lead)) {
-        if (techId !== String(req.user._id)) {
-          recipientIds.add(techId);
-        }
-      }
-      // Explicit @mentions already added above; keep assigned specialists in the lane.
     }
   }
 

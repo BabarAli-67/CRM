@@ -171,10 +171,14 @@ export default function MessageToastBridge() {
       queryClient.invalidateQueries({
         queryKey: ['lead', payload.leadId, 'tech-portfolio'],
       });
+      queryClient.invalidateQueries({
+        queryKey: ['techHeadClient', payload.leadId],
+      });
       queryClient.invalidateQueries({ queryKey: ['commentNotifications'] });
       queryClient.invalidateQueries({ queryKey: ['handoverQueue'] });
       queryClient.invalidateQueries({ queryKey: ['cstTechPipeline'] });
       queryClient.invalidateQueries({ queryKey: ['myProjects'] });
+      queryClient.invalidateQueries({ queryKey: ['techHeadAssigned'] });
       queryClient.invalidateQueries({ queryKey: ['techHeadBadges'] });
       queryClient.invalidateQueries({ queryKey: ['techHeadEscalations'] });
       queryClient.invalidateQueries({ queryKey: ['techHeadTeamComments'] });

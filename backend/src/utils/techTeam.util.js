@@ -250,30 +250,11 @@ export const resolveCommentVisibility = (comment) => {
 };
 
 /**
- * Department privacy filter for client project comments.
- * - CST: CST ↔ Tech Head only (never forwards / Tech Team)
- * - Tech Team: Tech Head↔Tech only (never raw CST / CST-lane Tech Head chats)
- * - Tech Head / SA / Admin: full thread
+ * Unified project comment thread for all linked roles.
+ * CST, Tech Head, and assigned Tech Team (incl. Interns) see the full thread.
  */
-export const filterCommentsForViewerRole = (comments, role) => {
+export const filterCommentsForViewerRole = (comments, _role) => {
   const rows = Array.isArray(comments) ? comments : [];
-  if (role === 'cst_manager') {
-    return rows.filter((c) => {
-      if (commentAuthorRole(c) === 'tech_team') return false;
-      if (isTechForwardHandoffComment(c)) return false;
-      const v = resolveCommentVisibility(c);
-      return v === 'cst' || v === 'both';
-    });
-  }
-  if (role === 'tech_team') {
-    return rows.filter((c) => {
-      const r = commentAuthorRole(c);
-      if (r === 'cst_manager') return false;
-      if (r === 'tech_team') return true;
-      const v = resolveCommentVisibility(c);
-      return v === 'tech' || v === 'both';
-    });
-  }
   return rows;
 };
 

@@ -9,6 +9,7 @@ import {
 import { getUsers } from '../../services/lead.service.js';
 import api from '../../config/api.config.js';
 import useAuth from '../../hooks/useAuth.hook.js';
+import { getSocket } from '../../utils/socketClient.util.js';
 
 const fieldClass =
   'w-full rounded-xl border border-zinc-700 bg-zinc-950/60 px-4 py-2.5 text-sm text-white outline-none transition focus:border-[#F25E26]/50 focus:ring-2 focus:ring-[#F25E26]/20';
@@ -109,58 +110,43 @@ export default function CstClientComments({ lead, onLeadUpdated }) {
   }, [mentionable, mentionQuery]);
 
   const currentUserId = String(user?._id || user?.id || '');
-  const isTechTeam = user?.role === 'tech_team';
 
   const comments = useMemo(() => {
     const raw = Array.isArray(lead?.handover?.comments)
       ? [...lead.handover.comments]
       : [];
-
-    const isForwardHandoff = (c) =>
-      /^\[Forwarded from CST/i.test(String(c?.body || '').trim());
-
-    const resolveVisibility = (c) => {
-      if (c?.visibility === 'cst' || c?.visibility === 'tech' || c?.visibility === 'both') {
-        return c.visibility;
-      }
-      const r = c?.createdBy?.role;
-      if (r === 'tech_team') return 'tech';
-      if (r === 'cst_manager') return 'cst';
-      if (r === 'tech_head' || r === 'super_admin' || r === 'admin') {
-        if (isForwardHandoff(c)) return 'tech';
-        const mentions = Array.isArray(c?.mentions) ? c.mentions : [];
-        const hasTech = mentions.some((m) => m?.role === 'tech_team');
-        const hasCst = mentions.some((m) => m?.role === 'cst_manager');
-        if (hasTech && hasCst) return 'both';
-        if (hasTech) return 'tech';
-        return 'cst';
-      }
-      return 'both';
-    };
-
-    // Department privacy (matches backend lane filter; no synthetic task-note bubbles)
-    const visible = raw.filter((c) => {
-      const r = c?.createdBy?.role;
-      if (isCstAuthor) {
-        if (r === 'tech_team') return false;
-        if (isForwardHandoff(c)) return false;
-        const v = resolveVisibility(c);
-        return v === 'cst' || v === 'both';
-      }
-      if (isTechTeam) {
-        if (r === 'cst_manager') return false;
-        if (r === 'tech_team') return true;
-        const v = resolveVisibility(c);
-        return v === 'tech' || v === 'both';
-      }
-      return true;
-    });
-
-    // Chat order: oldest → newest
-    return visible.sort(
+    // Unified project thread — everyone linked sees the same Comments section.
+    return raw.sort(
       (a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0)
     );
-  }, [lead?.handover?.comments, isCstAuthor, isTechTeam]);
+  }, [lead?.handover?.comments]);
+
+  // Live refresh when anyone posts on this project
+  useEffect(() => {
+    if (!lead?._id) return undefined;
+    const socket = getSocket();
+    const refresh = (payload) => {
+      if (payload?.leadId && String(payload.leadId) !== String(lead._id)) {
+        return;
+      }
+      queryClient.invalidateQueries({
+        queryKey: ['lead', lead._id, 'portfolio'],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ['lead', lead._id, 'tech-portfolio'],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ['techHeadClient', lead._id],
+      });
+      queryClient.invalidateQueries({ queryKey: ['commentNotifications'] });
+    };
+    socket.on('client:comment-new', refresh);
+    socket.on('client:comment-mention', refresh);
+    return () => {
+      socket.off('client:comment-new', refresh);
+      socket.off('client:comment-mention', refresh);
+    };
+  }, [lead?._id, queryClient]);
 
   // Mark thread as read while the Comments tab is open
   useEffect(() => {
@@ -315,10 +301,10 @@ export default function CstClientComments({ lead, onLeadUpdated }) {
         </h2>
         <p className="mt-1 text-sm text-zinc-500">
           {isCstAuthor
-            ? 'Project comments — you can only @mention Tech Head. Attach PDF, Docs, Images, or Video.'
+            ? 'Live project thread for everyone linked to this client. You can only @mention Tech Head.'
             : isTechHead
-              ? 'Unified project thread — @mention CST or any Tech Team member (Developer, SEO, Content, Design, Social, Intern).'
-              : 'Project comments — you can only @mention Tech Head. Attach PDF, Docs, Images, or Video.'}
+              ? 'Live project thread — CST and all assigned Tech Team see new comments. @mention CST or any Tech Team member.'
+              : 'Live project thread for everyone linked to this client. You can only @mention Tech Head.'}
         </p>
 
         <div className="relative mt-4">
