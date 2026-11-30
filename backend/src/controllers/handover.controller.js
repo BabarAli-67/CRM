@@ -1934,13 +1934,13 @@ export const addClientComment = asyncHandler(async (req, res) => {
     throw new ApiError(400, 'Invalid mentions payload');
   }
 
-  // Mentions by role — Tech Team never pings CST (department privacy).
+  // Strict @mention allowlists by author role.
   const allowedMentionRoles =
     role === 'cst_manager'
       ? ['tech_head']
       : role === 'tech_team'
         ? ['tech_head']
-        : [...CLIENT_COMMENT_ROLES];
+        : ['cst_manager', 'tech_team', 'tech_head'];
 
   const mentionUsers =
     mentionIds.length > 0
@@ -1948,16 +1948,23 @@ export const addClientComment = asyncHandler(async (req, res) => {
           _id: { $in: mentionIds },
           status: 'approved',
           role: { $in: allowedMentionRoles },
-        }).select('fullName username role')
+        }).select('fullName username role jd')
       : [];
 
-  if (role === 'cst_manager' && mentionIds.length > 0) {
-    if (mentionUsers.length !== mentionIds.length) {
+  if (mentionIds.length > 0 && mentionUsers.length !== mentionIds.length) {
+    if (role === 'cst_manager') {
       throw new ApiError(
         400,
         'CST Manager can only @mention Tech Head on client comments'
       );
     }
+    if (role === 'tech_team') {
+      throw new ApiError(
+        400,
+        'Tech Team can only @mention Tech Head on client comments'
+      );
+    }
+    throw new ApiError(400, 'One or more @mentions are not allowed');
   }
 
   const mentions = mentionUsers.map((u) => ({
@@ -1992,6 +1999,39 @@ export const addClientComment = asyncHandler(async (req, res) => {
     else visibility = 'cst';
   }
 
+  if (!lead.handover) lead.handover = {};
+
+  // Tech Head @mention of Tech Team grants project access so the deep link works.
+  // Does not downgrade live statuses — only elevates onboarded → assigned when needed.
+  let assignedViaMention = false;
+  if (role === 'tech_head' || role === 'super_admin') {
+    for (const u of mentionUsers) {
+      if (u.role !== 'tech_team') continue;
+      if (isUserAssignedTech(lead, u._id)) continue;
+      if (!Array.isArray(lead.handover.assignedTechIds)) {
+        lead.handover.assignedTechIds = [];
+      }
+      lead.handover.assignedTechIds.push(u._id);
+      if (!lead.handover.assignedTechId) {
+        lead.handover.assignedTechId = u._id;
+      }
+      if (!lead.handover.assignedAt) {
+        lead.handover.assignedAt = new Date();
+      }
+      if (
+        !lead.handover.techStatus ||
+        lead.handover.techStatus === 'onboarded' ||
+        lead.handover.cstStatus === 'onboarded'
+      ) {
+        lead.handover.techStatus = 'assigned';
+        if (lead.handover.cstStatus === 'onboarded') {
+          lead.handover.cstStatus = 'assigned';
+        }
+      }
+      assignedViaMention = true;
+    }
+  }
+
   const comment = {
     commentId: randomUUID(),
     body,
@@ -2002,7 +2042,6 @@ export const addClientComment = asyncHandler(async (req, res) => {
     createdBy: req.user._id,
   };
 
-  if (!lead.handover) lead.handover = {};
   if (!Array.isArray(lead.handover.comments)) {
     lead.handover.comments = [];
   }
@@ -2025,6 +2064,16 @@ export const addClientComment = asyncHandler(async (req, res) => {
   }
 
   await lead.save();
+
+  if (assignedViaMention) {
+    await emitTechProjectSync(User, lead, {
+      reason: 'comment-mention-assign',
+      actorId: req.user._id,
+      alsoNotifyUserIds: mentionUsers
+        .filter((u) => u.role === 'tech_team')
+        .map((u) => String(u._id)),
+    });
+  }
 
   const businessName = lead.businessName || 'Client';
   const authorName =
@@ -2096,6 +2145,7 @@ export const addClientComment = asyncHandler(async (req, res) => {
           recipientIds.add(techId);
         }
       }
+      // Explicit @mentions already added above; keep assigned specialists in the lane.
     }
   }
 

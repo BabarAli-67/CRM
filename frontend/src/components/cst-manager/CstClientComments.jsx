@@ -13,11 +13,11 @@ import useAuth from '../../hooks/useAuth.hook.js';
 const fieldClass =
   'w-full rounded-xl border border-zinc-700 bg-zinc-950/60 px-4 py-2.5 text-sm text-white outline-none transition focus:border-[#F25E26]/50 focus:ring-2 focus:ring-[#F25E26]/20';
 
-/** CST Manager may only @mention Tech Head (never individual specialists). */
+/** CST Manager may only @mention Tech Head (never Tech Team). */
 const CST_MENTION_ROLES = new Set(['tech_head']);
-/** Tech Team may only @mention Tech Head (never CST — privacy). */
+/** Tech Team may only @mention Tech Head (never CST or peers). */
 const TECH_TEAM_MENTION_ROLES = new Set(['tech_head']);
-/** Tech Head may mention CST or assigned specialists. */
+/** Tech Head may mention CST and all Tech Team members. */
 const TECH_HEAD_MENTION_ROLES = new Set(['cst_manager', 'tech_team']);
 
 const roleLabel = (role) => {
@@ -75,28 +75,13 @@ export default function CstClientComments({ lead, onLeadUpdated }) {
       ? TECH_HEAD_MENTION_ROLES
       : TECH_TEAM_MENTION_ROLES;
 
-  const assignedSpecialistIds = useMemo(() => {
-    const ids = new Set();
-    const multi = Array.isArray(lead?.handover?.assignedTechIds)
-      ? lead.handover.assignedTechIds
-      : [];
-    for (const t of multi) {
-      const id = typeof t === 'object' ? t?._id : t;
-      if (id) ids.add(String(id));
-    }
-    const legacy = lead?.handover?.assignedTechId;
-    const legacyId = typeof legacy === 'object' ? legacy?._id : legacy;
-    if (legacyId) ids.add(String(legacyId));
-    return ids;
-  }, [lead?.handover?.assignedTechIds, lead?.handover?.assignedTechId]);
-
   const { data: users = [] } = useQuery({
     queryKey: [
       'mentionUsers',
       isCstAuthor
         ? 'cst-tech-head'
         : isTechHead
-          ? 'tech-head-cst-team'
+          ? 'tech-head-cst-all-team'
           : 'tech-team-tech-head',
     ],
     queryFn: () => getUsers({ status: 'approved' }),
@@ -107,13 +92,9 @@ export default function CstClientComments({ lead, onLeadUpdated }) {
     () =>
       (users || []).filter((u) => {
         if (String(u._id) === String(user?._id || user?.id)) return false;
-        if (!allowedMentionRoles.has(u.role)) return false;
-        if (isTechHead && u.role === 'tech_team') {
-          return assignedSpecialistIds.has(String(u._id));
-        }
-        return true;
+        return allowedMentionRoles.has(u.role);
       }),
-    [users, user, allowedMentionRoles, isTechHead, assignedSpecialistIds]
+    [users, user, allowedMentionRoles]
   );
 
   const filteredMentions = useMemo(() => {
@@ -334,10 +315,10 @@ export default function CstClientComments({ lead, onLeadUpdated }) {
         </h2>
         <p className="mt-1 text-sm text-zinc-500">
           {isCstAuthor
-            ? 'CST ↔ Tech Head only — every comment alerts Tech Head. Optional @Tech Head. Attach PDF, Docs, Images, or Video.'
+            ? 'Project comments — you can only @mention Tech Head. Attach PDF, Docs, Images, or Video.'
             : isTechHead
-              ? 'Hub thread — reply to CST or forward work to specialists. Type @ to mention CST or an assigned specialist.'
-              : 'Tech Head ↔ Tech Team only — replies alert Tech Head (hidden from CST). Attach PDF, Docs, Images, or Video.'}
+              ? 'Unified project thread — @mention CST or any Tech Team member (Developer, SEO, Content, Design, Social, Intern).'
+              : 'Project comments — you can only @mention Tech Head. Attach PDF, Docs, Images, or Video.'}
         </p>
 
         <div className="relative mt-4">
@@ -348,10 +329,10 @@ export default function CstClientComments({ lead, onLeadUpdated }) {
             onChange={(e) => onBodyChange(e.target.value)}
             placeholder={
               isCstAuthor
-                ? 'Write a comment for Tech Head…'
+                ? 'Write a comment… use @ to mention Tech Head'
                 : isTechHead
-                  ? 'Write a comment… use @ to mention CST or a specialist'
-                  : 'Write a comment for Tech Head…'
+                  ? 'Write a comment… use @ to mention CST or Tech Team'
+                  : 'Write a comment… use @ to mention Tech Head'
             }
             className={`${fieldClass} resize-y`}
           />
@@ -368,10 +349,13 @@ export default function CstClientComments({ lead, onLeadUpdated }) {
                       {u.fullName || u.username}
                       <span className="ml-2 text-xs text-zinc-500">
                         @{u.username}
+                        {u.jd ? ` · ${u.jd}` : ''}
                       </span>
                     </span>
                     <span className="text-[11px] font-semibold uppercase tracking-wide text-[#F25E26]">
-                      {roleLabel(u.role)}
+                      {u.jd && u.role === 'tech_team'
+                        ? u.jd
+                        : roleLabel(u.role)}
                     </span>
                   </button>
                 </li>

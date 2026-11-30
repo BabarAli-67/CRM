@@ -1,20 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { MessageSquare } from 'lucide-react';
 import ProjectNumberBadge from '../../components/tech/ProjectNumberBadge.jsx';
 import TechProjectsFilterBar from '../../components/tech/TechProjectsFilterBar.jsx';
 import TechHeadShell from '../../components/tech-head/TechHeadShell.jsx';
-import {
-  forwardEscalation,
-  getCstEscalations,
-  listTechTeam,
-  TECH_JD_OPTIONS,
-} from '../../services/techHead.service.js';
+import { getCstEscalations } from '../../services/techHead.service.js';
 import { matchesTechSearch } from '../../utils/techProjectFilters.util.js';
-
-const fieldClass =
-  'w-full rounded-xl border border-zinc-700 bg-zinc-950/60 px-3 py-2 text-sm text-white outline-none transition focus:border-orange-500/50 focus:ring-2 focus:ring-orange-500/20';
 
 const formatPkt = (value) => {
   if (!value) return '—';
@@ -29,11 +21,11 @@ const formatPkt = (value) => {
   });
 };
 
+/**
+ * Tech Head CST Comments inbox — open the unified project comment thread to reply.
+ * Manual department / specialist forwarding UI removed.
+ */
 export default function TechHeadEscalationsPage() {
-  const queryClient = useQueryClient();
-  const [drafts, setDrafts] = useState({});
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
 
   const {
@@ -47,69 +39,10 @@ export default function TechHeadEscalationsPage() {
     refetchInterval: 20_000,
   });
 
-  const { data: team = [] } = useQuery({
-    queryKey: ['techHeadTeam'],
-    queryFn: listTechTeam,
-    staleTime: 60_000,
-  });
-
-  const teamByJd = useMemo(() => {
-    const map = {};
-    for (const jd of TECH_JD_OPTIONS) map[jd] = [];
-    for (const member of team) {
-      const jd = member.jd || 'Other';
-      if (!map[jd]) map[jd] = [];
-      map[jd].push(member);
-    }
-    return map;
-  }, [team]);
-
-  const [forwardingKey, setForwardingKey] = useState(null);
-
-  const mutation = useMutation({
-    mutationFn: ({ leadId, commentId, assignToUserId, guidance }) =>
-      forwardEscalation(leadId, { commentId, assignToUserId, guidance }),
-    onSuccess: (_data, vars) => {
-      setMessage('Forwarded to specialist Comments thread.');
-      setError('');
-      setForwardingKey(null);
-      if (vars) {
-        const key = `${vars.leadId}:${vars.commentId}`;
-        setDrafts((prev) => ({
-          ...prev,
-          [key]: {
-            ...(prev[key] || {}),
-            assignToUserId: '',
-            department: '',
-            guidance: '',
-          },
-        }));
-      }
-      queryClient.invalidateQueries({ queryKey: ['techHeadEscalations'] });
-      queryClient.invalidateQueries({ queryKey: ['techHeadBadges'] });
-      queryClient.invalidateQueries({ queryKey: ['myProjects'] });
-      queryClient.invalidateQueries({ queryKey: ['techHeadAssigned'] });
-      queryClient.invalidateQueries({ queryKey: ['techHeadQueue'] });
-      queryClient.invalidateQueries({ queryKey: ['commentNotifications'] });
-    },
-    onError: (err) => {
-      setMessage('');
-      setForwardingKey(null);
-      setError(err?.response?.data?.message || 'Failed to forward.');
-    },
-  });
-
   const rows = useMemo(
     () => items.filter((item) => matchesTechSearch(item, search)),
     [items, search]
   );
-
-  const setDraft = (key, patch) => {
-    setDrafts((prev) => ({
-      ...prev,
-      [key]: { ...(prev[key] || {}), ...patch },
-    }));
-  };
 
   return (
     <TechHeadShell title="CST Comments">
@@ -119,21 +52,10 @@ export default function TechHeadEscalationsPage() {
             CST Comments
           </h2>
           <p className="mt-1 text-sm text-zinc-500">
-            All CST client comments — reply in the thread or forward to a
-            department specialist with optional guidance.
+            All CST client comments — open the project thread to reply and
+            @mention specialists when needed.
           </p>
         </div>
-
-        {message ? (
-          <p className="mb-3 text-sm text-emerald-400" role="status">
-            {message}
-          </p>
-        ) : null}
-        {error ? (
-          <p className="mb-3 text-sm text-red-400" role="alert">
-            {error}
-          </p>
-        ) : null}
 
         <TechProjectsFilterBar
           search={search}
@@ -159,11 +81,6 @@ export default function TechHeadEscalationsPage() {
           <ul className="space-y-4">
             {rows.map((item) => {
               const key = `${item.leadId}:${item.commentId}`;
-              const draft = drafts[key] || {};
-              const selectedJd = draft.department || '';
-              const specialists = selectedJd
-                ? teamByJd[selectedJd] || []
-                : [];
               return (
                 <li
                   key={key}
@@ -200,101 +117,6 @@ export default function TechHeadEscalationsPage() {
                       <MessageSquare className="h-4 w-4" aria-hidden />
                       Open Comments & Reply
                     </Link>
-                  </div>
-
-                  {Array.isArray(item.forwards) && item.forwards.length > 0 ? (
-                    <div className="mt-3 space-y-1.5">
-                      {item.forwards.map((f) => (
-                        <p
-                          key={f.noteId}
-                          className="rounded-lg border border-zinc-800 bg-zinc-950/50 px-3 py-2 text-xs text-zinc-400"
-                        >
-                          Forwarded to{' '}
-                          <span className="font-semibold text-zinc-200">
-                            {f.assignedToName || 'Specialist'}
-                          </span>
-                          {f.guidance ? ` · “${f.guidance}”` : ''} ·{' '}
-                          {formatPkt(f.createdAt)}
-                        </p>
-                      ))}
-                    </div>
-                  ) : null}
-
-                  <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]">
-                    <select
-                      value={selectedJd}
-                      onChange={(e) =>
-                        setDraft(key, {
-                          department: e.target.value,
-                          assignToUserId: '',
-                        })
-                      }
-                      className={fieldClass}
-                    >
-                      <option value="">Department…</option>
-                      {TECH_JD_OPTIONS.map((jd) => (
-                        <option key={jd} value={jd}>
-                          {jd}
-                          {teamByJd[jd]?.length
-                            ? ` (${teamByJd[jd].length})`
-                            : ''}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={draft.assignToUserId || ''}
-                      onChange={(e) =>
-                        setDraft(key, { assignToUserId: e.target.value })
-                      }
-                      className={fieldClass}
-                      disabled={!selectedJd}
-                    >
-                      <option value="">
-                        {!selectedJd
-                          ? 'Select department first…'
-                          : specialists.length
-                            ? 'Specialist…'
-                            : 'No specialists in this department'}
-                      </option>
-                      {specialists.map((a) => (
-                        <option key={a._id} value={a._id}>
-                          {a.fullName || a.username || a._id}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="text"
-                      value={draft.guidance || ''}
-                      onChange={(e) =>
-                        setDraft(key, { guidance: e.target.value })
-                      }
-                      placeholder="Optional internal guidance…"
-                      className={fieldClass}
-                    />
-                    <button
-                      type="button"
-                      disabled={
-                        mutation.isPending ||
-                        forwardingKey === key ||
-                        !draft.assignToUserId ||
-                        !selectedJd
-                      }
-                      onClick={() => {
-                        if (mutation.isPending || forwardingKey) return;
-                        setForwardingKey(key);
-                        mutation.mutate({
-                          leadId: item.leadId,
-                          commentId: item.commentId,
-                          assignToUserId: draft.assignToUserId,
-                          guidance: draft.guidance,
-                        });
-                      }}
-                      className="rounded-xl bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-500 disabled:opacity-50"
-                    >
-                      {forwardingKey === key
-                        ? 'Forwarding…'
-                        : 'Forward to Specialist'}
-                    </button>
                   </div>
                 </li>
               );
