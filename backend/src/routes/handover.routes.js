@@ -40,6 +40,10 @@ import {
   getMyTaskStats,
   confirmKeywordsRanked,
   saveDevelopedWebsiteUrl,
+  getCreativeTeam,
+  createCreativeRequest,
+  updateCreativeRequestStatus,
+  getMyCreativeRequests,
   updateMilestone,
   reassignHandover,
 } from '../controllers/handover.controller.js';
@@ -103,6 +107,18 @@ router.get(
   '/my-task-stats',
   restrictTo('tech_team'),
   getMyTaskStats
+);
+
+router.get(
+  '/creative-team',
+  restrictTo('tech_team'),
+  getCreativeTeam
+);
+
+router.get(
+  '/my-creative-requests',
+  restrictTo('tech_team'),
+  getMyCreativeRequests
 );
 
 router.get(
@@ -283,6 +299,18 @@ router.patch(
   '/:id/developed-website-url',
   restrictTo('tech_team', 'tech_head', 'super_admin'),
   saveDevelopedWebsiteUrl
+);
+
+router.post(
+  '/:id/creative-requests',
+  restrictTo('tech_team'),
+  createCreativeRequest
+);
+
+router.patch(
+  '/:id/creative-requests/:requestId/status',
+  restrictTo('tech_team', 'tech_head'),
+  updateCreativeRequestStatus
 );
 
 router.patch(

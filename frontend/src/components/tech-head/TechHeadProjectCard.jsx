@@ -16,6 +16,67 @@ const formatPkt = (value) => {
   });
 };
 
+const CREATIVE_DEPT_LABEL = {
+  'Content Writer': 'Content',
+  'Graphic Designer': 'Design',
+  'Social Media Manager': 'Social Media',
+};
+
+const CREATIVE_STATUS_RANK = {
+  Pending: 0,
+  'In Progress': 1,
+  Submitted: 2,
+};
+
+const normalizeCreativeStatus = (raw) => {
+  const value = String(raw || '').trim();
+  if (value === 'open') return 'Pending';
+  if (value === 'done') return 'Submitted';
+  if (value === 'Pending' || value === 'In Progress' || value === 'Submitted') {
+    return value;
+  }
+  return 'Pending';
+};
+
+const creativeStatusBadgeClass = (status) => {
+  if (status === 'Submitted') {
+    return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300';
+  }
+  if (status === 'In Progress') {
+    return 'border-amber-500/35 bg-amber-500/10 text-amber-300';
+  }
+  return 'border-sky-500/35 bg-sky-500/10 text-sky-300';
+};
+
+/** One glance badge per creative department (least-complete status wins). */
+const summarizeCreativeBadges = (lead) => {
+  const rows = Array.isArray(lead?.handover?.creativeRequests)
+    ? lead.handover.creativeRequests
+    : [];
+  if (!rows.length) return [];
+
+  const byDept = new Map();
+  for (const row of rows) {
+    const dept = row.department;
+    const label = CREATIVE_DEPT_LABEL[dept];
+    if (!label) continue;
+    const status = normalizeCreativeStatus(row.status);
+    const prev = byDept.get(label);
+    if (
+      !prev ||
+      (CREATIVE_STATUS_RANK[status] ?? 99) <
+        (CREATIVE_STATUS_RANK[prev] ?? 99)
+    ) {
+      byDept.set(label, status);
+    }
+  }
+
+  const order = ['Content', 'Design', 'Social Media'];
+  return order
+    .filter((label) => byDept.has(label))
+    .map((label) => ({ label, status: byDept.get(label) }));
+};
+
 /**
  * Structured Tech Head project card (Assigned / Completed) — mirrors Incoming Queue layout.
  * Work fields only; never billing / phone / email / GMB link.
@@ -43,6 +104,8 @@ export default function TechHeadProjectCard({
   const upsellNotes =
     lead.upsellNotes || lead.handover?.upscaleNotes || null;
 
+  const creativeBadges = summarizeCreativeBadges(lead);
+
   return (
     <li className="rounded-xl border border-zinc-800/60 bg-zinc-900/40 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -64,6 +127,22 @@ export default function TechHeadProjectCard({
           </div>
           {metaLine ? (
             <p className="mt-0.5 text-sm text-zinc-500">{metaLine}</p>
+          ) : null}
+
+          {creativeBadges.length ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {creativeBadges.map(({ label, status }) => (
+                <span
+                  key={label}
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${creativeStatusBadgeClass(
+                    status
+                  )}`}
+                  title={`${label}: ${status}`}
+                >
+                  {label}: {status}
+                </span>
+              ))}
+            </div>
           ) : null}
 
           <div className="mt-2 flex flex-wrap gap-1.5">

@@ -9,6 +9,10 @@ import LivePortfolioSection, {
 import DevelopedWebsiteUrlField from '../../components/tech/DevelopedWebsiteUrlField.component.jsx';
 import ProjectNumberBadge from '../../components/tech/ProjectNumberBadge.jsx';
 import { PriorityPill } from '../../components/tech/PriorityToggleButton.component.jsx';
+import SeoCreativeRequestButton, {
+  CreativeRequestsPanel,
+  SeoCreativeRequestsList,
+} from '../../components/tech/SeoCreativeRequestButton.component.jsx';
 import TechProjectWorkScope, {
   resolveProjectStatusLabel,
 } from '../../components/tech/TechProjectWorkScope.component.jsx';
@@ -181,6 +185,25 @@ export default function TechClientPortfolioPage() {
                 value={lead.handover?.developedWebsiteUrl || ''}
               />
             ) : null}
+
+            {workspaceJd === 'SEO Expert' ? (
+              <div className="space-y-4">
+                <SeoCreativeRequestButton
+                  lead={lead}
+                  onSubmitted={onLeadUpdated}
+                />
+                <SeoCreativeRequestsList
+                  lead={lead}
+                  onLeadUpdated={onLeadUpdated}
+                />
+              </div>
+            ) : (
+              <CreativeRequestsPanel
+                lead={lead}
+                viewerUserId={user?._id || user?.id}
+                onLeadUpdated={onLeadUpdated}
+              />
+            )}
 
             <div
               role="tablist"

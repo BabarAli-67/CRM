@@ -8,11 +8,16 @@ import DevelopedWebsiteUrlField, {
 } from '../../components/tech/DevelopedWebsiteUrlField.component.jsx';
 import ProjectNumberBadge from '../../components/tech/ProjectNumberBadge.jsx';
 import { PriorityPill } from '../../components/tech/PriorityToggleButton.component.jsx';
+import SeoCreativeRequestButton from '../../components/tech/SeoCreativeRequestButton.component.jsx';
+import SeoCreativeTaskCards, {
+  CREATIVE_JDS,
+} from '../../components/tech/SeoCreativeTaskCards.component.jsx';
 import TechProjectsFilterBar from '../../components/tech/TechProjectsFilterBar.jsx';
 import TechTeamShell from '../../components/tech-team/TechTeamShell.jsx';
 import useAuth from '../../hooks/useAuth.hook.js';
 import {
   getMyCompletedProjects,
+  getMyCreativeRequests,
   getMyProjects,
   getMyTaskStats,
 } from '../../services/handover.service.js';
@@ -77,6 +82,7 @@ export default function MyProjectsPage() {
   const { user } = useAuth();
   const workspaceJd = resolveTechWorkspaceJd(user);
   const workspaceMeta = getWorkspaceMeta(workspaceJd);
+  const isCreativeRole = CREATIVE_JDS.has(workspaceJd);
   const [searchParams, setSearchParams] = useSearchParams();
   const view =
     searchParams.get('view') === 'completed' ? 'completed' : 'active';
@@ -112,7 +118,35 @@ export default function MyProjectsPage() {
     queryKey: ['myTaskStats'],
     queryFn: getMyTaskStats,
     refetchInterval: 30_000,
+    enabled: !isCreativeRole,
   });
+
+  const { data: creativeTasks = [] } = useQuery({
+    queryKey: ['myCreativeRequests'],
+    queryFn: getMyCreativeRequests,
+    enabled: isCreativeRole,
+    refetchInterval: 15_000,
+  });
+
+  const creativeActiveCount = useMemo(
+    () =>
+      creativeTasks.filter((task) => (task.status || 'Pending') !== 'Submitted')
+        .length,
+    [creativeTasks]
+  );
+  const creativeCompletedCount = useMemo(
+    () =>
+      creativeTasks.filter((task) => (task.status || 'Pending') === 'Submitted')
+        .length,
+    [creativeTasks]
+  );
+
+  const activeTabCount = isCreativeRole
+    ? creativeActiveCount
+    : activeProjects.length;
+  const completedTabCount = isCreativeRole
+    ? creativeCompletedCount
+    : completedProjects.length;
 
   const projects = view === 'completed' ? completedProjects : activeProjects;
   const isLoading = view === 'completed' ? completedLoading : activeLoading;
@@ -177,39 +211,42 @@ export default function MyProjectsPage() {
             My projects
           </h2>
           <p className="mt-1 text-sm text-zinc-500">
-            Assigned to you by Tech Head · work fields only (no billing) · newest
-            first
+            {isCreativeRole
+              ? 'SEO requests assigned to you · work briefs only (no billing, phones, or emails)'
+              : 'Assigned to you by Tech Head · work fields only (no billing) · newest first'}
           </p>
         </div>
 
-        <div className="mb-5 grid gap-3 sm:grid-cols-3">
-          {[
-            {
-              label: 'Total Tasks',
-              value: taskStats?.totalTasks ?? 0,
-            },
-            {
-              label: 'Tasks Pending',
-              value: taskStats?.tasksPending ?? 0,
-            },
-            {
-              label: 'Tasks Completed',
-              value: taskStats?.tasksCompleted ?? 0,
-            },
-          ].map((stat) => (
-            <div
-              key={stat.label}
-              className="rounded-xl border border-zinc-800/80 bg-zinc-950/50 px-4 py-3"
-            >
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                {stat.label}
-              </p>
-              <p className="mt-1 font-display text-2xl font-bold text-white">
-                {stat.value}
-              </p>
-            </div>
-          ))}
-        </div>
+        {!isCreativeRole ? (
+          <div className="mb-5 grid gap-3 sm:grid-cols-3">
+            {[
+              {
+                label: 'Total Tasks',
+                value: taskStats?.totalTasks ?? 0,
+              },
+              {
+                label: 'Tasks Pending',
+                value: taskStats?.tasksPending ?? 0,
+              },
+              {
+                label: 'Tasks Completed',
+                value: taskStats?.tasksCompleted ?? 0,
+              },
+            ].map((stat) => (
+              <div
+                key={stat.label}
+                className="rounded-xl border border-zinc-800/80 bg-zinc-950/50 px-4 py-3"
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+                  {stat.label}
+                </p>
+                <p className="mt-1 font-display text-2xl font-bold text-white">
+                  {stat.value}
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : null}
 
         <div
           role="tablist"
@@ -228,9 +265,7 @@ export default function MyProjectsPage() {
             }`}
           >
             Active
-            <span className="ml-1.5 text-xs opacity-80">
-              ({activeProjects.length})
-            </span>
+            <span className="ml-1.5 text-xs opacity-80">({activeTabCount})</span>
           </button>
           <button
             type="button"
@@ -245,29 +280,35 @@ export default function MyProjectsPage() {
           >
             Completed
             <span className="ml-1.5 text-xs opacity-80">
-              ({completedProjects.length})
+              ({completedTabCount})
             </span>
           </button>
         </div>
 
-        <TechProjectsFilterBar
-          search={search}
-          onSearchChange={setSearch}
-          service={service}
-          onServiceChange={setService}
-          serviceOptions={TECH_SERVICE_FILTER_OPTIONS}
-          status={view === 'active' ? projectStatus : undefined}
-          onStatusChange={view === 'active' ? setProjectStatus : undefined}
-          statusOptions={TECH_LIVE_STATUS_OPTIONS}
-          statusLabel="Project Status"
-          clientOpsStatus={clientOpsStatus}
-          onClientOpsStatusChange={setClientOpsStatus}
-          clientOpsOptions={CLIENT_OPS_FILTER_OPTIONS}
-          onReset={resetFilters}
-          hasActiveFilters={hasActiveFilters}
-        />
+        {isCreativeRole ? (
+          <SeoCreativeTaskCards workspaceJd={workspaceJd} view={view} />
+        ) : null}
 
-        {isLoading ? (
+        {!isCreativeRole ? (
+          <TechProjectsFilterBar
+            search={search}
+            onSearchChange={setSearch}
+            service={service}
+            onServiceChange={setService}
+            serviceOptions={TECH_SERVICE_FILTER_OPTIONS}
+            status={view === 'active' ? projectStatus : undefined}
+            onStatusChange={view === 'active' ? setProjectStatus : undefined}
+            statusOptions={TECH_LIVE_STATUS_OPTIONS}
+            statusLabel="Project Status"
+            clientOpsStatus={clientOpsStatus}
+            onClientOpsStatusChange={setClientOpsStatus}
+            clientOpsOptions={CLIENT_OPS_FILTER_OPTIONS}
+            onReset={resetFilters}
+            hasActiveFilters={hasActiveFilters}
+          />
+        ) : null}
+
+        {isCreativeRole ? null : isLoading ? (
           <p className="py-12 text-center text-sm text-zinc-500">Loading…</p>
         ) : isError ? (
           <p className="py-12 text-center text-sm text-red-400">
@@ -457,6 +498,12 @@ export default function MyProjectsPage() {
                     </div>
                   ) : null}
 
+                  {workspaceJd === 'SEO Expert' && view === 'active' ? (
+                    <div className="mb-4">
+                      <SeoCreativeRequestButton lead={project} />
+                    </div>
+                  ) : null}
+
                   {view === 'active' ? (
                     <MilestoneStepper
                       leadId={project._id}
@@ -485,3 +532,4 @@ export default function MyProjectsPage() {
     </TechTeamShell>
   );
 }
+

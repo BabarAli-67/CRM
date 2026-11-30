@@ -389,6 +389,35 @@ export const toTechSafeClient = (lead) => {
       techTaskNotes: Array.isArray(obj.handover?.techTaskNotes)
         ? obj.handover.techTaskNotes
         : [],
+      creativeRequests: Array.isArray(obj.handover?.creativeRequests)
+        ? obj.handover.creativeRequests.map((row) => ({
+            requestId: row.requestId,
+            department: row.department || null,
+            assignedToUserId: row.assignedToUserId || null,
+            assignedToName: row.assignedToName || null,
+            notes: row.notes || null,
+            driveFolderLink: row.driveFolderLink || null,
+            keywords: Array.isArray(row.keywords)
+              ? row.keywords.map((k) => ({
+                  keywordId: k.keywordId || null,
+                  text: k.text || '',
+                  note: k.note || null,
+                }))
+              : [],
+            createdBy: row.createdBy || null,
+            createdByName: row.createdByName || null,
+            createdAt: row.createdAt || null,
+            status:
+              row.status === 'open'
+                ? 'Pending'
+                : row.status === 'done'
+                  ? 'Submitted'
+                  : row.status || 'Pending',
+            submissionLink: row.submissionLink || null,
+            submissionNote: row.submissionNote || null,
+            submittedAt: row.submittedAt || null,
+          }))
+        : [],
       // internActivity NEVER returned here — mentors must not see Tech Head mirror metadata.
     },
     unreadCommentCount: obj.unreadCommentCount,

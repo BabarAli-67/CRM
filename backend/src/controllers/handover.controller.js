@@ -3277,7 +3277,7 @@ export const assignHandover = asyncHandler(async (req, res) => {
 });
 
 const MY_PROJECTS_SELECT =
-  'businessName serviceAreas websiteLink servicesOffered socialLinks gmbLink handover.onboardingNotes handover.cstStatus handover.techStatus handover.clientOpsStatus handover.clientStatus handover.isPriority handover.priorityAssignedAt handover.developedWebsiteUrl handover.gmbOpsStatus handover.websiteSeoOpsStatus handover.projectNumber handover.assignedAt handover.completedAt handover.assignedTechId handover.assignedTechIds handover.upsellLedger handover.upscale handover.upscaleNotes handover.comments handover.portfolioKeywords handover.monthlyReports handover.techTaskNotes handover.keywordsRankedConfirmation handover.developerHandoffs createdAt updatedAt';
+  'businessName serviceAreas websiteLink servicesOffered socialLinks gmbLink handover.onboardingNotes handover.cstStatus handover.techStatus handover.clientOpsStatus handover.clientStatus handover.isPriority handover.priorityAssignedAt handover.developedWebsiteUrl handover.gmbOpsStatus handover.websiteSeoOpsStatus handover.projectNumber handover.assignedAt handover.completedAt handover.assignedTechId handover.assignedTechIds handover.upsellLedger handover.upscale handover.upscaleNotes handover.comments handover.portfolioKeywords handover.monthlyReports handover.techTaskNotes handover.creativeRequests handover.keywordsRankedConfirmation handover.developerHandoffs createdAt updatedAt';
 
 const normalizeDevelopedWebsiteUrl = (raw) => {
   const trimmed = String(raw || '').trim();
@@ -3336,6 +3336,328 @@ export const saveDevelopedWebsiteUrl = asyncHandler(async (req, res) => {
   );
 });
 
+const CREATIVE_REQUEST_DEPARTMENTS = new Set([
+  'Content Writer',
+  'Graphic Designer',
+  'Social Media Manager',
+]);
+
+/**
+ * GET /handover/creative-team — Content / Design / Social members for SEO requests.
+ */
+export const getCreativeTeam = asyncHandler(async (req, res) => {
+  const members = await User.find({
+    role: 'tech_team',
+    status: 'approved',
+    jd: { $in: [...CREATIVE_REQUEST_DEPARTMENTS] },
+  })
+    .select('fullName username jd')
+    .sort({ jd: 1, fullName: 1 });
+
+  res.status(200).json(
+    new ApiResponse(200, { members }, 'Creative team retrieved')
+  );
+});
+
+/**
+ * POST /handover/:id/creative-requests — SEO Expert requests Content / Creative help.
+ */
+export const createCreativeRequest = asyncHandler(async (req, res) => {
+  const department = String(req.body?.department || '').trim();
+  const assignToUserId = String(req.body?.assignToUserId || '').trim();
+  const notes = String(req.body?.notes || '').trim();
+  const driveFolderLink = String(req.body?.driveFolderLink || '').trim();
+
+  if (!CREATIVE_REQUEST_DEPARTMENTS.has(department)) {
+    throw new ApiError(
+      400,
+      'department must be Content Writer, Graphic Designer, or Social Media Manager'
+    );
+  }
+  if (!assignToUserId) {
+    throw new ApiError(400, 'Select a team member');
+  }
+  if (!notes) {
+    throw new ApiError(400, 'Instructions / notes are required');
+  }
+
+  const lead = await Lead.findOne({
+    _id: req.params.id,
+    stage: 'closed_sale',
+    ...TECH_NON_EXPIRED_CLAUSE,
+    ...TECH_CST_ACTIVE_CLAUSE,
+  });
+  if (!lead) throw new ApiError(404, 'Client not found');
+
+  if (req.user.role !== 'tech_team') {
+    throw new ApiError(403, 'Only SEO Experts can create creative requests');
+  }
+  if (!isUserAssignedTech(lead, req.user._id)) {
+    throw new ApiError(403, 'You can only request help on your assigned projects');
+  }
+
+  let actor = req.user;
+  if (req.user.jd === 'Intern') {
+    actor = await User.findById(req.user._id)
+      .select('fullName username role jd assignedMentorId')
+      .populate('assignedMentorId', 'jd fullName');
+  }
+  if (resolveTechWorkspaceJd(actor) !== 'SEO Expert') {
+    throw new ApiError(403, 'Only SEO Experts can create creative requests');
+  }
+
+  const assignee = await User.findOne({
+    _id: assignToUserId,
+    role: 'tech_team',
+    status: 'approved',
+    jd: department,
+  }).select('_id fullName username jd');
+  if (!assignee) {
+    throw new ApiError(
+      400,
+      `Assignee must be an approved ${department}`
+    );
+  }
+
+  if (!lead.handover) lead.handover = {};
+
+  // Ensure assignee can open the project
+  if (!isUserAssignedTech(lead, assignee._id)) {
+    if (!Array.isArray(lead.handover.assignedTechIds)) {
+      lead.handover.assignedTechIds = [];
+    }
+    lead.handover.assignedTechIds.push(assignee._id);
+    if (!lead.handover.assignedTechId) {
+      lead.handover.assignedTechId = assignee._id;
+    }
+  }
+
+  let keywords = [];
+  if (department === 'Content Writer') {
+    const rows = Array.isArray(lead.handover.portfolioKeywords)
+      ? lead.handover.portfolioKeywords
+      : [];
+    keywords = rows
+      .map((row) => ({
+        keywordId: row.keywordId || null,
+        text: String(row.text || '').trim(),
+        note: row.note ? String(row.note).trim() : null,
+      }))
+      .filter((row) => row.text);
+  }
+
+  const request = {
+    requestId: randomUUID(),
+    department,
+    assignedToUserId: assignee._id,
+    assignedToName: assignee.fullName || assignee.username || department,
+    notes,
+    driveFolderLink: driveFolderLink || null,
+    keywords: keywords.length ? keywords : undefined,
+    createdBy: req.user._id,
+    createdByName: req.user.fullName || req.user.username || 'SEO Expert',
+    createdAt: new Date(),
+    status: 'Pending',
+  };
+
+  if (!Array.isArray(lead.handover.creativeRequests)) {
+    lead.handover.creativeRequests = [];
+  }
+  lead.handover.creativeRequests.push(request);
+  await lead.save();
+
+  const payload = {
+    leadId: String(lead._id),
+    requestId: request.requestId,
+    businessName: lead.businessName || 'Client',
+    projectNumber: lead.handover?.projectNumber || null,
+    department,
+    notesPreview: notes.slice(0, 140),
+    driveFolderLink: request.driveFolderLink,
+    keywordCount: keywords.length,
+    status: request.status,
+    fromName: request.createdByName,
+    at: request.createdAt,
+  };
+  emitToUser(String(assignee._id), 'tech:creative-request', payload);
+
+  await emitTechProjectSync(User, lead, {
+    reason: 'creative-request',
+    actorId: req.user._id,
+    alsoNotifyUserIds: [String(assignee._id)],
+  });
+
+  res.status(201).json(
+    new ApiResponse(
+      201,
+      { lead: toTechSafeClient(lead), request },
+      'Creative / Content request sent'
+    )
+  );
+});
+
+const CREATIVE_REQUEST_STATUSES = new Set([
+  'Pending',
+  'In Progress',
+  'Submitted',
+]);
+
+const normalizeCreativeRequestStatus = (raw) => {
+  const value = String(raw || '').trim();
+  if (CREATIVE_REQUEST_STATUSES.has(value)) return value;
+  if (value === 'open') return 'Pending';
+  if (value === 'done') return 'Submitted';
+  return null;
+};
+
+/**
+ * PATCH /handover/:id/creative-requests/:requestId/status
+ * Assignee: Start Work (In Progress) → Submit Work (Submitted + link/note).
+ */
+export const updateCreativeRequestStatus = asyncHandler(async (req, res) => {
+  const next = normalizeCreativeRequestStatus(req.body?.status);
+  if (!next) {
+    throw new ApiError(
+      400,
+      "status must be 'Pending', 'In Progress', or 'Submitted'"
+    );
+  }
+
+  const submissionLink = String(req.body?.submissionLink || '').trim();
+  const submissionNote = String(req.body?.submissionNote || '').trim();
+
+  const lead = await Lead.findOne({
+    _id: req.params.id,
+    stage: 'closed_sale',
+    ...TECH_NON_EXPIRED_CLAUSE,
+    ...TECH_CST_ACTIVE_CLAUSE,
+  });
+  if (!lead) throw new ApiError(404, 'Client not found');
+  if (!lead.handover) lead.handover = {};
+
+  const requests = Array.isArray(lead.handover.creativeRequests)
+    ? lead.handover.creativeRequests
+    : [];
+  const request = requests.find(
+    (row) => String(row.requestId) === String(req.params.requestId)
+  );
+  if (!request) throw new ApiError(404, 'Creative request not found');
+
+  const assigneeId = String(request.assignedToUserId || '');
+  const isAssignee =
+    req.user.role === 'tech_team' && assigneeId === String(req.user._id);
+
+  let workspaceJd = null;
+  if (req.user.role === 'tech_team') {
+    let actor = req.user;
+    if (req.user.jd === 'Intern') {
+      actor = await User.findById(req.user._id)
+        .select('fullName username role jd assignedMentorId')
+        .populate('assignedMentorId', 'jd fullName');
+    }
+    workspaceJd = resolveTechWorkspaceJd(actor);
+  }
+  const isSeoOnProject =
+    req.user.role === 'tech_team' &&
+    isUserAssignedTech(lead, req.user._id) &&
+    workspaceJd === 'SEO Expert';
+
+  if (!isAssignee && !isSeoOnProject && req.user.role !== 'tech_head') {
+    throw new ApiError(403, 'Not allowed to update this request status');
+  }
+
+  const current =
+    request.status === 'open'
+      ? 'Pending'
+      : request.status === 'done'
+        ? 'Submitted'
+        : request.status || 'Pending';
+
+  if (isAssignee) {
+    if (next === 'In Progress' && current !== 'Pending' && current !== 'In Progress') {
+      throw new ApiError(400, 'Can only start work from Pending');
+    }
+    if (next === 'Submitted') {
+      if (current === 'Pending') {
+        throw new ApiError(400, 'Start work before submitting');
+      }
+      const link = submissionLink || String(request.submissionLink || '').trim();
+      if (!link) {
+        throw new ApiError(
+          400,
+          'Paste your finished work link before submitting'
+        );
+      }
+      request.submissionLink = link;
+      request.submissionNote = submissionNote || null;
+      request.submittedAt = new Date();
+    }
+    if (next === 'Pending') {
+      throw new ApiError(400, 'Cannot move status back to Pending');
+    }
+  } else if (next === 'Submitted') {
+    if (submissionLink) request.submissionLink = submissionLink;
+    if (submissionNote) request.submissionNote = submissionNote;
+    if (submissionLink || submissionNote) {
+      request.submittedAt = request.submittedAt || new Date();
+    }
+  }
+
+  request.status = next;
+  lead.markModified('handover.creativeRequests');
+  await lead.save();
+
+  const notifyIds = new Set([assigneeId].filter(Boolean));
+  if (request.createdBy) notifyIds.add(String(request.createdBy));
+
+  await emitTechProjectSync(User, lead, {
+    reason:
+      next === 'Submitted'
+        ? 'creative-request-submitted'
+        : 'creative-request-status',
+    actorId: req.user._id,
+    alsoNotifyUserIds: [...notifyIds],
+  });
+
+  const fromName = req.user.fullName || req.user.username || 'Tech';
+  const at = new Date();
+
+  for (const uid of notifyIds) {
+    if (uid === String(req.user._id)) continue;
+    const isSeoCreator =
+      request.createdBy && uid === String(request.createdBy);
+    const isSubmissionNotify =
+      next === 'Submitted' && isAssignee && isSeoCreator;
+
+    emitToUser(uid, 'tech:creative-request', {
+      leadId: String(lead._id),
+      requestId: request.requestId,
+      businessName: lead.businessName || 'Client',
+      projectNumber: lead.handover?.projectNumber || null,
+      department: request.department,
+      status: next,
+      fromName,
+      at,
+      statusUpdate: true,
+      submitted: Boolean(isSubmissionNotify),
+      submissionLink: request.submissionLink || null,
+      notesPreview: isSubmissionNotify
+        ? `${request.department || 'Specialist'} submitted work`
+        : undefined,
+    });
+  }
+
+  res.status(200).json(
+    new ApiResponse(
+      200,
+      { lead: toTechSafeClient(lead), request },
+      next === 'Submitted'
+        ? 'Work submitted'
+        : 'Creative request status updated'
+    )
+  );
+});
+
 const toMyProjectClient = (lead, uid) => {
   const client = toTechSafeClient(lead);
   const notes = Array.isArray(lead?.handover?.techTaskNotes)
@@ -3348,6 +3670,96 @@ const toMyProjectClient = (lead, uid) => {
   }
   return client;
 };
+
+/**
+ * GET /handover/my-creative-requests
+ * Content Writer / Graphic Designer / Social Media Manager — SEO tasks only.
+ * Returns privacy-safe cards (no billing, phones, or emails).
+ */
+export const getMyCreativeRequests = asyncHandler(async (req, res) => {
+  const uid = req.user._id;
+  const allowedJd = new Set([
+    'Content Writer',
+    'Graphic Designer',
+    'Social Media Manager',
+  ]);
+
+  let actor = req.user;
+  if (req.user.jd === 'Intern' && req.user.assignedMentorId) {
+    actor = await User.findById(req.user._id)
+      .populate('assignedMentorId', 'jd fullName')
+      .select('fullName username role jd assignedMentorId');
+  }
+  const workspaceJd = resolveTechWorkspaceJd(actor);
+  if (!allowedJd.has(workspaceJd)) {
+    throw new ApiError(
+      403,
+      'Creative requests are only available to Content, Design, and Social roles'
+    );
+  }
+
+  const leads = await Lead.find({
+    stage: 'closed_sale',
+    ...TECH_NON_EXPIRED_CLAUSE,
+    ...TECH_CST_ACTIVE_CLAUSE,
+    'handover.creativeRequests.assignedToUserId': uid,
+  })
+    .select(
+      'businessName handover.projectNumber handover.creativeRequests handover.cstStatus handover.techStatus'
+    )
+    .sort({ updatedAt: -1 });
+
+  const tasks = [];
+  for (const lead of leads) {
+    const requests = Array.isArray(lead.handover?.creativeRequests)
+      ? lead.handover.creativeRequests
+      : [];
+    for (const row of requests) {
+      if (String(row.assignedToUserId) !== String(uid)) continue;
+      const status =
+        row.status === 'open'
+          ? 'Pending'
+          : row.status === 'done'
+            ? 'Submitted'
+            : row.status || 'Pending';
+      tasks.push({
+        requestId: row.requestId,
+        leadId: String(lead._id),
+        businessName: lead.businessName || 'Client',
+        projectNumber:
+          typeof lead.handover?.projectNumber === 'number' &&
+          lead.handover.projectNumber > 0
+            ? lead.handover.projectNumber
+            : null,
+        department: row.department || workspaceJd,
+        notes: row.notes || '',
+        driveFolderLink: row.driveFolderLink || null,
+        keywords: Array.isArray(row.keywords)
+          ? row.keywords.map((k) => ({
+              keywordId: k.keywordId || null,
+              text: k.text || '',
+              note: k.note || null,
+            }))
+          : [],
+        status,
+        createdByName: row.createdByName || 'SEO Expert',
+        createdAt: row.createdAt || null,
+        submissionLink: row.submissionLink || null,
+        submissionNote: row.submissionNote || null,
+        submittedAt: row.submittedAt || null,
+      });
+    }
+  }
+
+  tasks.sort(
+    (a, b) =>
+      new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  );
+
+  res.status(200).json(
+    new ApiResponse(200, { tasks }, 'My creative requests retrieved')
+  );
+});
 
 export const getMyProjects = asyncHandler(async (req, res) => {
   // Active queue: assigned + not Completed. Newest assignment first.

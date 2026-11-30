@@ -922,6 +922,61 @@ const leadSchema = new mongoose.Schema(
           ],
           default: undefined,
         },
+        /**
+         * SEO Expert → Content / Creative / Social requests on a project.
+         */
+        creativeRequests: {
+          type: [
+            {
+              requestId: { type: String, required: true, trim: true },
+              department: {
+                type: String,
+                enum: [
+                  'Content Writer',
+                  'Graphic Designer',
+                  'Social Media Manager',
+                ],
+                required: true,
+              },
+              assignedToUserId: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: 'User',
+                required: true,
+              },
+              assignedToName: { type: String, default: null, trim: true },
+              notes: { type: String, required: true, trim: true },
+              driveFolderLink: { type: String, default: null, trim: true },
+              /** Snapshot of portfolio keywords when requesting a Content Writer. */
+              keywords: {
+                type: [
+                  {
+                    keywordId: { type: String, default: null, trim: true },
+                    text: { type: String, required: true, trim: true },
+                    note: { type: String, default: null, trim: true },
+                  },
+                ],
+                default: undefined,
+              },
+              createdBy: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: 'User',
+                default: null,
+              },
+              createdByName: { type: String, default: null, trim: true },
+              createdAt: { type: Date, default: Date.now },
+              status: {
+                type: String,
+                enum: ['Pending', 'In Progress', 'Submitted', 'open', 'done'],
+                default: 'Pending',
+              },
+              /** Finished work link (Docs / Drive) from Content / Design / Social. */
+              submissionLink: { type: String, default: null, trim: true },
+              submissionNote: { type: String, default: null, trim: true },
+              submittedAt: { type: Date, default: null },
+            },
+          ],
+          default: undefined,
+        },
         gmbOpsStatus: {
           type: String,
           enum: [

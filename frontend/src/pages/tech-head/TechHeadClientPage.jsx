@@ -14,6 +14,7 @@ import PriorityToggleButton, {
 import TechProjectWorkScope, {
   resolveProjectStatusLabel,
 } from '../../components/tech/TechProjectWorkScope.component.jsx';
+import TechHeadCreativeContentTasks from '../../components/tech-head/TechHeadCreativeContentTasks.component.jsx';
 import TechHeadShell from '../../components/tech-head/TechHeadShell.jsx';
 import { getTechHeadClient } from '../../services/techHead.service.js';
 import { resolveTechHeadBackNav } from '../../utils/techDetailNav.util.js';
@@ -187,6 +188,8 @@ export default function TechHeadClientPage() {
                     });
                   }}
                 />
+
+                <TechHeadCreativeContentTasks lead={lead} />
               </>
             )}
           </>

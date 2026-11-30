@@ -8,6 +8,7 @@ import DevelopedWebsiteUrlField, {
 } from '../../components/tech/DevelopedWebsiteUrlField.component.jsx';
 import ProjectNumberBadge from '../../components/tech/ProjectNumberBadge.jsx';
 import { PriorityPill } from '../../components/tech/PriorityToggleButton.component.jsx';
+import SeoCreativeRequestButton from '../../components/tech/SeoCreativeRequestButton.component.jsx';
 import TechProjectsFilterBar from '../../components/tech/TechProjectsFilterBar.jsx';
 import TechTeamShell from '../../components/tech-team/TechTeamShell.jsx';
 import useAuth from '../../hooks/useAuth.hook.js';
@@ -216,6 +217,12 @@ export default function PriorityTasksPage() {
                         leadId={project._id}
                         value={project.handover?.developedWebsiteUrl || ''}
                       />
+                    </div>
+                  ) : null}
+
+                  {workspaceJd === 'SEO Expert' ? (
+                    <div className="mb-4">
+                      <SeoCreativeRequestButton lead={project} />
                     </div>
                   ) : null}
 

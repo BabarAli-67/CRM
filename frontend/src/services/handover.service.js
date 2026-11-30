@@ -289,6 +289,48 @@ export const saveDevelopedWebsiteUrl = async (leadId, developedWebsiteUrl) => {
   return response.data.data.lead;
 };
 
+/** SEO Expert — Content Writer / Designer / SMM roster for creative requests. */
+export const getCreativeTeam = async () => {
+  const response = await api.get('/handover/creative-team');
+  return response.data.data.members || [];
+};
+
+/** Content / Design / Social — SEO-requested tasks for My Projects. */
+export const getMyCreativeRequests = async () => {
+  const response = await api.get('/handover/my-creative-requests');
+  return response.data.data.tasks || [];
+};
+
+/** SEO Expert — request Content / Creative / Social help on a project. */
+export const createCreativeRequest = async (leadId, payload) => {
+  const response = await api.post(
+    `/handover/${leadId}/creative-requests`,
+    payload
+  );
+  return response.data.data;
+};
+
+/** Assignee / SEO — update creative request status (optional submission link/note). */
+export const updateCreativeRequestStatus = async (
+  leadId,
+  requestId,
+  status,
+  extra = {}
+) => {
+  const body = { status };
+  if (extra.submissionLink != null) {
+    body.submissionLink = extra.submissionLink;
+  }
+  if (extra.submissionNote != null) {
+    body.submissionNote = extra.submissionNote;
+  }
+  const response = await api.patch(
+    `/handover/${leadId}/creative-requests/${requestId}/status`,
+    body
+  );
+  return response.data.data.lead;
+};
+
 /** Super Admin override (Phase 3.4.3) — requires overrideReason. */
 export const reassignHandover = async (leadId, payload) => {
   const response = await api.patch(`/handover/${leadId}/reassign`, payload);

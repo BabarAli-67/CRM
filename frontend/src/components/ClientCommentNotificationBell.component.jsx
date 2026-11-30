@@ -35,6 +35,8 @@ export default function ClientCommentNotificationBell() {
   const [open, setOpen] = useState(false);
   const [nonActiveItems, setNonActiveItems] = useState([]);
   const [nonActiveUnread, setNonActiveUnread] = useState(0);
+  const [creativeItems, setCreativeItems] = useState([]);
+  const [creativeUnread, setCreativeUnread] = useState(0);
   const rootRef = useRef(null);
 
   const enabled = COMMENT_ROLES.has(user?.role);
@@ -50,7 +52,7 @@ export default function ClientCommentNotificationBell() {
 
   const commentNotifications = data?.notifications || [];
   const commentUnread = data?.totalUnread || 0;
-  const totalUnread = commentUnread + nonActiveUnread;
+  const totalUnread = commentUnread + nonActiveUnread + creativeUnread;
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -104,6 +106,50 @@ export default function ClientCommentNotificationBell() {
   }, [techEnabled, queryClient]);
 
   useEffect(() => {
+    if (user?.role !== 'tech_team') return undefined;
+    const socket = getSocket();
+    const onCreative = (payload) => {
+      if (!payload?.leadId) return;
+      const pn = payload.projectNumber ? `#${payload.projectNumber} · ` : '';
+      const dept = payload.department || 'Creative';
+      const isSubmitted =
+        payload.submitted ||
+        (payload.statusUpdate && payload.status === 'Submitted');
+      if (payload.statusUpdate && !isSubmitted) {
+        queryClient.invalidateQueries({ queryKey: ['myProjects'] });
+        queryClient.invalidateQueries({ queryKey: ['myCreativeRequests'] });
+        return;
+      }
+      const entry = {
+        id: `creative-${payload.requestId || payload.leadId}-${
+          payload.at || Date.now()
+        }`,
+        kind: isSubmitted ? 'creative_submitted' : 'creative_request',
+        leadId: String(payload.leadId),
+        businessName: payload.businessName || 'Client',
+        department: dept,
+        title: isSubmitted
+          ? `${pn}${payload.businessName || 'Client'} — ${dept} submitted work`
+          : `${pn}${payload.businessName || 'Client'} — ${dept} request from ${
+              payload.fromName || 'SEO'
+            }`,
+        at: payload.at || new Date().toISOString(),
+      };
+      setCreativeItems((prev) =>
+        [entry, ...prev.filter((x) => x.id !== entry.id)].slice(
+          0,
+          MAX_STATE_ITEMS
+        )
+      );
+      setCreativeUnread((n) => n + 1);
+      queryClient.invalidateQueries({ queryKey: ['myProjects'] });
+      queryClient.invalidateQueries({ queryKey: ['myCreativeRequests'] });
+    };
+    socket.on('tech:creative-request', onCreative);
+    return () => socket.off('tech:creative-request', onCreative);
+  }, [user?.role, queryClient]);
+
+  useEffect(() => {
     if (!open) return undefined;
     const onDoc = (e) => {
       if (!rootRef.current?.contains(e.target)) setOpen(false);
@@ -123,18 +169,23 @@ export default function ClientCommentNotificationBell() {
 
   const openPanel = () => {
     setOpen((v) => !v);
-    if (!open) setNonActiveUnread(0);
+    if (!open) {
+      setNonActiveUnread(0);
+      setCreativeUnread(0);
+    }
   };
 
   const openCommentItem = (item) => {
     setOpen(false);
     setNonActiveUnread(0);
+    setCreativeUnread(0);
     navigate(clientCommentsPath(user.role, item.leadId));
   };
 
   const openNonActiveItem = () => {
     setOpen(false);
     setNonActiveUnread(0);
+    setCreativeUnread(0);
     navigate(
       user?.role === 'tech_head'
         ? '/dashboard/tech-head/assigned'
@@ -142,7 +193,17 @@ export default function ClientCommentNotificationBell() {
     );
   };
 
-  const hasAny = commentNotifications.length > 0 || nonActiveItems.length > 0;
+  const openCreativeItem = (item) => {
+    setOpen(false);
+    setNonActiveUnread(0);
+    setCreativeUnread(0);
+    navigate(`/dashboard/tech-team/client/${item.leadId}`);
+  };
+
+  const hasAny =
+    commentNotifications.length > 0 ||
+    nonActiveItems.length > 0 ||
+    creativeItems.length > 0;
 
   return (
     <div ref={rootRef} className="relative">
@@ -176,6 +237,37 @@ export default function ClientCommentNotificationBell() {
               </li>
             ) : (
               <>
+                {creativeItems.map((item) => (
+                  <li
+                    key={item.id}
+                    className="border-b border-zinc-800/60 last:border-0"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openCreativeItem(item)}
+                      className="w-full px-3.5 py-3 text-left transition hover:bg-[#F25E26]/10"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-semibold text-white">
+                          SEO requested{' '}
+                          <span className="text-[#F25E26]">
+                            {item.department}
+                          </span>{' '}
+                          on {item.businessName}
+                        </p>
+                        <span className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-300 ring-1 ring-sky-500/35">
+                          Creative
+                        </span>
+                      </div>
+                      <p className="mt-1 line-clamp-2 text-xs text-zinc-400">
+                        {item.title}
+                      </p>
+                      <p className="mt-1.5 text-[10px] uppercase tracking-wide text-zinc-500">
+                        {formatPktShort(item.at)} PKT
+                      </p>
+                    </button>
+                  </li>
+                ))}
                 {nonActiveItems.map((item) => (
                   <li
                     key={item.id}

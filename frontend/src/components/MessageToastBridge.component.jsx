@@ -409,6 +409,49 @@ export default function MessageToastBridge() {
       queryClient.invalidateQueries({ queryKey: ['techHeadQueue'] });
     };
 
+    const onCreativeRequest = (payload) => {
+      if (role !== 'tech_team' || !payload?.leadId) return;
+      const pn = payload.projectNumber ? `#${payload.projectNumber} · ` : '';
+      const dept = payload.department ? `${payload.department}` : 'Creative';
+      const isSubmitted =
+        payload.submitted ||
+        (payload.statusUpdate && payload.status === 'Submitted');
+
+      if (payload.statusUpdate && !isSubmitted) {
+        queryClient.invalidateQueries({ queryKey: ['myProjects'] });
+        queryClient.invalidateQueries({ queryKey: ['myCreativeRequests'] });
+        queryClient.invalidateQueries({
+          queryKey: ['lead', payload.leadId, 'tech-portfolio'],
+        });
+        return;
+      }
+
+      pushToast({
+        toastId: `creative-${payload.requestId || payload.leadId}-${
+          payload.at || Date.now()
+        }`,
+        kind: isSubmitted ? 'creative_submitted' : 'creative_request',
+        leadId: payload.leadId,
+        senderName: isSubmitted
+          ? `${dept} · Work Submitted`
+          : 'SEO · Creative Request',
+        preview: isSubmitted
+          ? `${pn}${payload.businessName || 'Client'} — ${dept} submitted work${
+              payload.submissionLink ? ` · ${payload.submissionLink}` : ''
+            }`
+          : `${pn}${payload.businessName || 'Client'} — ${dept} · ${
+              payload.notesPreview || 'New creative / content request'
+            }`,
+        path: `/dashboard/tech-team/client/${payload.leadId}`,
+      });
+      queryClient.invalidateQueries({ queryKey: ['myProjects'] });
+      queryClient.invalidateQueries({ queryKey: ['myCreativeRequests'] });
+      queryClient.invalidateQueries({ queryKey: ['myPriorityProjects'] });
+      queryClient.invalidateQueries({
+        queryKey: ['lead', payload.leadId, 'tech-portfolio'],
+      });
+    };
+
     const onCstClientState = (payload) => {
       if (role === 'cst_manager' || role === 'super_admin') {
         queryClient.invalidateQueries({ queryKey: ['cstClients'] });
@@ -452,6 +495,7 @@ export default function MessageToastBridge() {
     socket.on('tech:seo-handover', onSeoHandover);
     socket.on('tech:keywords-ranked', onKeywordsRanked);
     socket.on('tech:priority', onPriority);
+    socket.on('tech:creative-request', onCreativeRequest);
     socket.on('cst:client-state', onCstClientState);
     return () => {
       socket.off('tech:queue-new', onQueueNew);
@@ -460,6 +504,7 @@ export default function MessageToastBridge() {
       socket.off('tech:seo-handover', onSeoHandover);
       socket.off('tech:keywords-ranked', onKeywordsRanked);
       socket.off('tech:priority', onPriority);
+      socket.off('tech:creative-request', onCreativeRequest);
       socket.off('cst:client-state', onCstClientState);
     };
   }, [queryClient, user?.role]);
