@@ -494,11 +494,6 @@ export default function MyProjectsPage() {
                     <Detail label="Upsell Services">
                       {upsellLabels.length ? upsellLabels.join(', ') : '—'}
                     </Detail>
-                    <Detail label="Upsell Notes">
-                      {project.upsellNotes ||
-                        project.handover?.upscaleNotes ||
-                        '—'}
-                    </Detail>
                     <Detail label="Social Links">
                       {social ? (
                         <span className="whitespace-pre-wrap">{social}</span>

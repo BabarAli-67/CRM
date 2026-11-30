@@ -101,9 +101,6 @@ export default function TechHeadProjectCard({
     .map((u) => u.title || u.serviceOther || u.service)
     .filter(Boolean);
 
-  const upsellNotes =
-    lead.upsellNotes || lead.handover?.upscaleNotes || null;
-
   const creativeBadges = summarizeCreativeBadges(lead);
 
   return (
@@ -188,14 +185,6 @@ export default function TechHeadProjectCard({
               </dt>
               <dd className="text-zinc-300">
                 {upsellLabels.length ? upsellLabels.join(', ') : '—'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] uppercase text-zinc-500">
-                Upsell Notes
-              </dt>
-              <dd className="whitespace-pre-wrap text-zinc-300">
-                {upsellNotes || '—'}
               </dd>
             </div>
             <div>

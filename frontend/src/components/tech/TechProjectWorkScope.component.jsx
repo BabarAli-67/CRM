@@ -81,9 +81,6 @@ export default function TechProjectWorkScope({
         <Detail label="Upsell Services">
           {upsellLabels.length ? upsellLabels.join(', ') : '—'}
         </Detail>
-        <Detail label="Upsell Notes">
-          {lead.upsellNotes || lead.handover?.upscaleNotes || '—'}
-        </Detail>
         <Detail label="Social Links">
           {social ? <span className="whitespace-pre-wrap">{social}</span> : '—'}
         </Detail>

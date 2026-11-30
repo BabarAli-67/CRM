@@ -299,8 +299,7 @@ export const toTechSafeClient = (lead) => {
       title: row.title || null,
       service: row.service || null,
       serviceOther: row.serviceOther || null,
-      notes: row.notes || null,
-      // intentionally omit amount / paymentMethod / card fields
+      // intentionally omit notes / amount / paymentMethod / card fields
     });
   }
 
@@ -311,7 +310,6 @@ export const toTechSafeClient = (lead) => {
       title: upscale.itemName || 'Handover Upsell',
       service: null,
       serviceOther: null,
-      notes: obj.handover?.upscaleNotes || null,
     });
   }
 
@@ -360,7 +358,6 @@ export const toTechSafeClient = (lead) => {
     /** Convenience top-level mirror of handover.projectNumber (#1, #2, …). */
     projectNumber,
     upsells,
-    upsellNotes: obj.handover?.upscaleNotes || null,
     handover: {
       cstStatus: obj.handover?.cstStatus || null,
       techStatus: obj.handover?.techStatus || null,
