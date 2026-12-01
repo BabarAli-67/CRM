@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { updateMilestone } from '../../services/handover.service.js';
 
@@ -39,6 +40,11 @@ const SEO_NEXT_OPTIONS = {
   ],
 };
 
+export const DEVELOPER_WEBSITE_URL_REQUIRED_MSG =
+  'Please enter and save the Website URL before moving to Ongoing SEO';
+
+const hasSavedWebsiteUrl = (url) => Boolean(String(url || '').trim());
+
 /**
  * Forward-only milestone stepper for tech-assigned projects.
  *
@@ -46,6 +52,7 @@ const SEO_NEXT_OPTIONS = {
  * @param {string} [status] Current handover.cstStatus / techStatus
  * @param {boolean} [developerHandoffOnly] Developer: In Progress → Web Ongoing (SEO)
  * @param {string} [developedWebsiteUrl] Saved Developer Website URL (required for SEO handoff)
+ * @param {string} [websiteUrlDraft] Current Website URL input (detect unsaved draft)
  * @param {boolean} [seoStatusActions] SEO Expert: Start in Progress + Task Completed
  * @param {boolean} [actionsDisabled] Lock all next-step buttons (SEO waiting gate)
  * @param {string} [disabledNote] Subtle note shown when locked
@@ -56,12 +63,14 @@ export default function MilestoneStepper({
   status = 'assigned',
   developerHandoffOnly = false,
   developedWebsiteUrl = '',
+  websiteUrlDraft,
   seoStatusActions = false,
   actionsDisabled = false,
   disabledNote = '',
   onUpdated,
 }) {
   const queryClient = useQueryClient();
+  const [websiteUrlWarning, setWebsiteUrlWarning] = useState('');
 
   const current =
     status === 'assigned_to_tech' ? 'assigned' : status || 'assigned';
@@ -83,11 +92,27 @@ export default function MilestoneStepper({
     current === 'ongoing_seo'
       ? STEPS.findIndex((s) => s.key === 'ongoing_seo')
       : currentIndex;
-  const hasDevelopedWebsiteUrl = Boolean(String(developedWebsiteUrl || '').trim());
+  const savedWebsiteUrl = String(developedWebsiteUrl || '').trim();
+  const draftWebsiteUrl =
+    websiteUrlDraft === undefined
+      ? savedWebsiteUrl
+      : String(websiteUrlDraft || '').trim();
+  const hasSavedDevelopedWebsiteUrl = hasSavedWebsiteUrl(savedWebsiteUrl);
+  const typedButUnsaved =
+    Boolean(draftWebsiteUrl) && draftWebsiteUrl !== savedWebsiteUrl;
+  const needsWebsiteUrlForSeo =
+    developerHandoffOnly && !hasSavedDevelopedWebsiteUrl;
+
+  useEffect(() => {
+    if (hasSavedDevelopedWebsiteUrl) {
+      setWebsiteUrlWarning('');
+    }
+  }, [hasSavedDevelopedWebsiteUrl, leadId]);
 
   const mutation = useMutation({
     mutationFn: (milestone) => updateMilestone(leadId, milestone),
     onSuccess: (lead) => {
+      setWebsiteUrlWarning('');
       queryClient.invalidateQueries({ queryKey: ['myProjects'] });
       queryClient.invalidateQueries({ queryKey: ['myCompletedProjects'] });
       queryClient.invalidateQueries({ queryKey: ['myPriorityProjects'] });
@@ -101,6 +126,13 @@ export default function MilestoneStepper({
       onUpdated?.(lead);
     },
   });
+
+  const showDeveloperWebsiteWarning =
+    developerHandoffOnly &&
+    current === 'in_progress' &&
+    (Boolean(websiteUrlWarning) ||
+      needsWebsiteUrlForSeo ||
+      (typedButUnsaved && !hasSavedDevelopedWebsiteUrl));
 
   return (
     <div className="space-y-3">
@@ -154,27 +186,41 @@ export default function MilestoneStepper({
       <div className="flex flex-wrap items-center gap-2">
         {!isComplete ? (
           nextOptions.map((opt) => {
-            const needsWebsiteUrl =
-              developerHandoffOnly &&
-              opt.value === 'ongoing_seo' &&
-              !hasDevelopedWebsiteUrl;
-            const blocked = actionsDisabled || needsWebsiteUrl;
+            const isSeoHandoff =
+              developerHandoffOnly && opt.value === 'ongoing_seo';
+            const urlBlocksSeo = isSeoHandoff && needsWebsiteUrlForSeo;
+            const hardDisabled = mutation.isPending || actionsDisabled;
+            const visuallyBlocked = hardDisabled || urlBlocksSeo;
             const blockTitle = actionsDisabled
               ? disabledNote || undefined
-              : needsWebsiteUrl
-                ? 'Save Website URL before moving to Ongoing (SEO)'
+              : urlBlocksSeo
+                ? DEVELOPER_WEBSITE_URL_REQUIRED_MSG
                 : undefined;
             return (
               <button
                 key={opt.value}
                 type="button"
-                disabled={mutation.isPending || blocked}
+                disabled={hardDisabled}
+                aria-disabled={visuallyBlocked}
                 title={blockTitle}
                 onClick={() => {
-                  if (blocked) return;
+                  if (actionsDisabled) return;
+                  if (isSeoHandoff && needsWebsiteUrlForSeo) {
+                    setWebsiteUrlWarning(DEVELOPER_WEBSITE_URL_REQUIRED_MSG);
+                    return;
+                  }
+                  setWebsiteUrlWarning('');
                   mutation.mutate(opt.value);
                 }}
-                className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-500 disabled:cursor-not-allowed disabled:opacity-50"
+                className={[
+                  'rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-500',
+                  visuallyBlocked
+                    ? 'cursor-not-allowed opacity-50'
+                    : '',
+                  'disabled:cursor-not-allowed disabled:opacity-50',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
               >
                 {mutation.isPending ? 'Updating…' : opt.label}
               </button>
@@ -190,11 +236,9 @@ export default function MilestoneStepper({
           <p className="w-full text-xs text-amber-400/90">{disabledNote}</p>
         ) : null}
 
-        {developerHandoffOnly &&
-        current === 'in_progress' &&
-        !hasDevelopedWebsiteUrl ? (
-          <p className="w-full text-xs text-amber-400/90">
-            Website URL is required before Web Ongoing (SEO).
+        {showDeveloperWebsiteWarning ? (
+          <p role="alert" className="w-full text-xs text-amber-400/90">
+            {websiteUrlWarning || DEVELOPER_WEBSITE_URL_REQUIRED_MSG}
           </p>
         ) : null}
 

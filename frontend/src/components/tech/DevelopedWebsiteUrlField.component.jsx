@@ -5,18 +5,32 @@ import { saveDevelopedWebsiteUrl } from '../../services/handover.service.js';
 /**
  * Developer-only input to save the built-site URL (separate from client websiteLink).
  */
-export default function DevelopedWebsiteUrlField({ leadId, value = '' }) {
+export default function DevelopedWebsiteUrlField({
+  leadId,
+  value = '',
+  onDraftChange,
+  onSaved,
+}) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState(value || '');
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    setDraft(value || '');
+    const next = value || '';
+    setDraft(next);
+    onDraftChange?.(next);
+    // Parent draft sync intentionally tracks value/leadId only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, leadId]);
 
   const mutation = useMutation({
     mutationFn: (url) => saveDevelopedWebsiteUrl(leadId, url),
-    onSuccess: () => {
+    onSuccess: (lead) => {
+      const saved =
+        lead?.handover?.developedWebsiteUrl || String(draft || '').trim();
+      setDraft(saved || '');
+      onDraftChange?.(saved || '');
+      onSaved?.(saved || '');
       setMessage('Website URL saved.');
       queryClient.invalidateQueries({ queryKey: ['myProjects'] });
       queryClient.invalidateQueries({ queryKey: ['myCompletedProjects'] });
@@ -44,7 +58,11 @@ export default function DevelopedWebsiteUrlField({ leadId, value = '' }) {
           type="url"
           required
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value;
+            setDraft(next);
+            onDraftChange?.(next);
+          }}
           placeholder="https://your-built-site.com"
           aria-required="true"
           className="min-w-[12rem] flex-1 rounded-lg border border-zinc-700 bg-zinc-950/60 px-3 py-2 text-sm text-white outline-none focus:border-orange-500/50 focus:ring-2 focus:ring-orange-500/20"

@@ -3349,10 +3349,16 @@ export const saveDevelopedWebsiteUrl = asyncHandler(async (req, res) => {
     throw new ApiError(403, 'Not allowed to update developed website URL');
   }
 
-  if (!lead.handover) lead.handover = {};
-  lead.handover.developedWebsiteUrl = normalizeDevelopedWebsiteUrl(
+  const normalizedUrl = normalizeDevelopedWebsiteUrl(
     req.body?.developedWebsiteUrl
   );
+  // Developers cannot clear/save an empty Website URL (required for SEO handoff)
+  if (role === 'tech_team' && !normalizedUrl) {
+    throw new ApiError(400, 'Website URL is required');
+  }
+
+  if (!lead.handover) lead.handover = {};
+  lead.handover.developedWebsiteUrl = normalizedUrl;
   await lead.save();
 
   await emitTechProjectSync(User, lead, {
@@ -4599,7 +4605,7 @@ export const updateMilestone = asyncHandler(async (req, res) => {
   ) {
     throw new ApiError(
       400,
-      'Website URL is required before moving to Ongoing (SEO)'
+      'Please enter and save the Website URL before moving to Ongoing SEO'
     );
   }
 

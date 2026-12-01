@@ -98,6 +98,8 @@ export default function MyProjectsPage() {
   const [service, setService] = useState('');
   const [projectStatus, setProjectStatus] = useState('');
   const [clientOpsStatus, setClientOpsStatus] = useState('');
+  /** Draft Website URL text per project (detect enter-but-not-saved). */
+  const [websiteUrlDrafts, setWebsiteUrlDrafts] = useState({});
 
   const {
     data: activeProjects = [],
@@ -542,6 +544,14 @@ export default function MyProjectsPage() {
                       <DevelopedWebsiteUrlField
                         leadId={project._id}
                         value={project.handover?.developedWebsiteUrl || ''}
+                        onDraftChange={(draft) => {
+                          const id = String(project._id);
+                          setWebsiteUrlDrafts((prev) =>
+                            prev[id] === draft
+                              ? prev
+                              : { ...prev, [id]: draft }
+                          );
+                        }}
                       />
                     </div>
                   ) : null}
@@ -563,6 +573,10 @@ export default function MyProjectsPage() {
                       developerHandoffOnly={workspaceJd === 'Developer'}
                       developedWebsiteUrl={
                         project.handover?.developedWebsiteUrl || ''
+                      }
+                      websiteUrlDraft={
+                        websiteUrlDrafts[String(project._id)] ??
+                        (project.handover?.developedWebsiteUrl || '')
                       }
                       seoStatusActions={workspaceJd === 'SEO Expert'}
                       actionsDisabled={waitingForDeveloper}
