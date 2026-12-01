@@ -476,6 +476,12 @@ export default function MyProjectsPage() {
                           label="Source Link"
                         />
                       ) : null}
+                      {workspaceJd === 'Developer' && view === 'completed' ? (
+                        <DevelopedWebsiteLink
+                          url={project.handover?.developedWebsiteUrl}
+                          label="Developed by Us"
+                        />
+                      ) : null}
                       {workspaceJd !== 'Developer' ? (
                         <DevelopedWebsiteLink
                           url={project.handover?.developedWebsiteUrl}
@@ -555,6 +561,9 @@ export default function MyProjectsPage() {
                         'assigned'
                       }
                       developerHandoffOnly={workspaceJd === 'Developer'}
+                      developedWebsiteUrl={
+                        project.handover?.developedWebsiteUrl || ''
+                      }
                       seoStatusActions={workspaceJd === 'SEO Expert'}
                       actionsDisabled={waitingForDeveloper}
                       disabledNote=""

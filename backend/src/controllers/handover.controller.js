@@ -4524,7 +4524,7 @@ const MILESTONE_ORDER = {
 
 /** Allowed transitions for Tech project status (role-refined below). */
 const MILESTONE_NEXT = {
-  // Developers may jump Pending → Ongoing (SEO); others Start → In Progress
+  // Developers: Pending → In Progress → Ongoing (SEO); others Start → In Progress
   assigned: ['in_progress', 'ongoing_seo'],
   in_progress: ['ongoing_seo', 'completed'],
   // SEO Experts may Start → In Progress after Developer handoff lands on Ongoing (SEO)
@@ -4573,9 +4573,12 @@ export const updateMilestone = asyncHandler(async (req, res) => {
   const current =
     lead.handover.techStatus || lead.handover.cstStatus || 'assigned';
   let allowed = MILESTONE_NEXT[current] || [];
-  // Developers: handoff to Ongoing (SEO) only — no Start / Completed
+  // Developers: Pending → In Progress → Ongoing (SEO) only — no skip / Completed
   if (workspaceJd === 'Developer') {
-    allowed = allowed.filter((m) => m === 'ongoing_seo');
+    allowed =
+      current === 'assigned'
+        ? allowed.filter((m) => m === 'in_progress')
+        : allowed.filter((m) => m === 'ongoing_seo');
   }
   // SEO Experts: Start in Progress + Task Completed only (no SEO handoff)
   if (workspaceJd === 'SEO Expert') {
@@ -4585,6 +4588,18 @@ export const updateMilestone = asyncHandler(async (req, res) => {
     throw new ApiError(
       400,
       `Invalid transition: cannot move from '${current}' to '${milestone}'`
+    );
+  }
+
+  // Developer must save Website URL before handing off to Ongoing (SEO)
+  if (
+    workspaceJd === 'Developer' &&
+    milestone === 'ongoing_seo' &&
+    !String(lead.handover?.developedWebsiteUrl || '').trim()
+  ) {
+    throw new ApiError(
+      400,
+      'Website URL is required before moving to Ongoing (SEO)'
     );
   }
 

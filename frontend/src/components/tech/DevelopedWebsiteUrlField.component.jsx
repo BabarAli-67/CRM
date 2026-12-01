@@ -29,22 +29,29 @@ export default function DevelopedWebsiteUrlField({ leadId, value = '' }) {
     },
   });
 
+  const canSave = Boolean(String(draft || '').trim());
+
   return (
     <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 px-3 py-2.5">
       <label className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
-        Website URL
+        Website URL <span className="text-[#F25E26]">*</span>
       </label>
+      <p className="mt-0.5 text-[11px] text-zinc-500">
+        Required before Web Ongoing (SEO)
+      </p>
       <div className="mt-1.5 flex flex-wrap gap-2">
         <input
           type="url"
+          required
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="https://your-built-site.com"
+          aria-required="true"
           className="min-w-[12rem] flex-1 rounded-lg border border-zinc-700 bg-zinc-950/60 px-3 py-2 text-sm text-white outline-none focus:border-orange-500/50 focus:ring-2 focus:ring-orange-500/20"
         />
         <button
           type="button"
-          disabled={mutation.isPending}
+          disabled={mutation.isPending || !canSave}
           onClick={() => mutation.mutate(draft)}
           className="rounded-lg bg-orange-600 px-3 py-2 text-xs font-semibold text-white hover:bg-orange-500 disabled:opacity-50"
         >
@@ -63,8 +70,12 @@ export default function DevelopedWebsiteUrlField({ leadId, value = '' }) {
   );
 }
 
-/** Clickable “Website Developed By Us” for SEO Expert / Tech Head header. */
-export function DevelopedWebsiteLink({ url, className = '' }) {
+/** Clickable developed-site link for Tech project cards / headers. */
+export function DevelopedWebsiteLink({
+  url,
+  className = '',
+  label = 'Website Developed By Us',
+}) {
   const href = String(url || '').trim();
   if (!href) return null;
   return (
@@ -79,7 +90,7 @@ export function DevelopedWebsiteLink({ url, className = '' }) {
         .filter(Boolean)
         .join(' ')}
     >
-      Website Developed By Us
+      {label}
     </a>
   );
 }

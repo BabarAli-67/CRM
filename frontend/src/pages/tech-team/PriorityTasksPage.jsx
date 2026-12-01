@@ -234,6 +234,9 @@ export default function PriorityTasksPage() {
                       'assigned'
                     }
                     developerHandoffOnly={workspaceJd === 'Developer'}
+                    developedWebsiteUrl={
+                      project.handover?.developedWebsiteUrl || ''
+                    }
                     seoStatusActions={workspaceJd === 'SEO Expert'}
                     actionsDisabled={waitingForDeveloper}
                     disabledNote=""

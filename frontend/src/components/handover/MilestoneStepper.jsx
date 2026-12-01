@@ -22,10 +22,10 @@ const NEXT_OPTIONS = {
   ],
 };
 
-/** Developers: SEO handoff only (no Start / Completed on their card). */
+/** Developers: In Progress first, then Web Ongoing (SEO). No Completed on card. */
 const DEVELOPER_NEXT_OPTIONS = {
-  assigned: [{ value: 'ongoing_seo', label: 'Move to Ongoing (SEO)' }],
-  in_progress: [{ value: 'ongoing_seo', label: 'Move to Ongoing (SEO)' }],
+  assigned: [{ value: 'in_progress', label: 'In Progress' }],
+  in_progress: [{ value: 'ongoing_seo', label: 'Web Ongoing (SEO)' }],
   ongoing_seo: [],
 };
 
@@ -44,7 +44,8 @@ const SEO_NEXT_OPTIONS = {
  *
  * @param {string} leadId
  * @param {string} [status] Current handover.cstStatus / techStatus
- * @param {boolean} [developerHandoffOnly] Developer: only Move to Ongoing (SEO)
+ * @param {boolean} [developerHandoffOnly] Developer: In Progress → Web Ongoing (SEO)
+ * @param {string} [developedWebsiteUrl] Saved Developer Website URL (required for SEO handoff)
  * @param {boolean} [seoStatusActions] SEO Expert: Start in Progress + Task Completed
  * @param {boolean} [actionsDisabled] Lock all next-step buttons (SEO waiting gate)
  * @param {string} [disabledNote] Subtle note shown when locked
@@ -54,6 +55,7 @@ export default function MilestoneStepper({
   leadId,
   status = 'assigned',
   developerHandoffOnly = false,
+  developedWebsiteUrl = '',
   seoStatusActions = false,
   actionsDisabled = false,
   disabledNote = '',
@@ -81,6 +83,7 @@ export default function MilestoneStepper({
     current === 'ongoing_seo'
       ? STEPS.findIndex((s) => s.key === 'ongoing_seo')
       : currentIndex;
+  const hasDevelopedWebsiteUrl = Boolean(String(developedWebsiteUrl || '').trim());
 
   const mutation = useMutation({
     mutationFn: (milestone) => updateMilestone(leadId, milestone),
@@ -150,21 +153,33 @@ export default function MilestoneStepper({
 
       <div className="flex flex-wrap items-center gap-2">
         {!isComplete ? (
-          nextOptions.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              disabled={mutation.isPending || actionsDisabled}
-              title={actionsDisabled ? disabledNote || undefined : undefined}
-              onClick={() => {
-                if (actionsDisabled) return;
-                mutation.mutate(opt.value);
-              }}
-              className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-500 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {mutation.isPending ? 'Updating…' : opt.label}
-            </button>
-          ))
+          nextOptions.map((opt) => {
+            const needsWebsiteUrl =
+              developerHandoffOnly &&
+              opt.value === 'ongoing_seo' &&
+              !hasDevelopedWebsiteUrl;
+            const blocked = actionsDisabled || needsWebsiteUrl;
+            const blockTitle = actionsDisabled
+              ? disabledNote || undefined
+              : needsWebsiteUrl
+                ? 'Save Website URL before moving to Ongoing (SEO)'
+                : undefined;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                disabled={mutation.isPending || blocked}
+                title={blockTitle}
+                onClick={() => {
+                  if (blocked) return;
+                  mutation.mutate(opt.value);
+                }}
+                className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {mutation.isPending ? 'Updating…' : opt.label}
+              </button>
+            );
+          })
         ) : (
           <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/35">
             Completed
@@ -173,6 +188,14 @@ export default function MilestoneStepper({
 
         {actionsDisabled && disabledNote ? (
           <p className="w-full text-xs text-amber-400/90">{disabledNote}</p>
+        ) : null}
+
+        {developerHandoffOnly &&
+        current === 'in_progress' &&
+        !hasDevelopedWebsiteUrl ? (
+          <p className="w-full text-xs text-amber-400/90">
+            Website URL is required before Web Ongoing (SEO).
+          </p>
         ) : null}
 
         {mutation.isError ? (
