@@ -108,10 +108,6 @@ export const createCallback = asyncHandler(async (req, res) => {
     throw new ApiError(400, 'Business Name is required');
   }
 
-  if (!resolvedLink) {
-    throw new ApiError(400, 'Website Link is required');
-  }
-
   // Prefer explicit body; fall back to linked lead's pre-assigned closer
   const closerSource =
     assignedCloserId ||
@@ -290,11 +286,7 @@ export const updateCallback = asyncHandler(async (req, res) => {
     callback.businessPhone = trimOrNull(businessPhone);
   }
   if (businessLink !== undefined) {
-    const link = trimOrNull(businessLink);
-    if (!callback.leadId && !link) {
-      throw new ApiError(400, 'Website Link is required');
-    }
-    callback.businessLink = link;
+    callback.businessLink = trimOrNull(businessLink);
   }
   if (assignedCloserId !== undefined) {
     const closer = await resolveApprovedCloser(assignedCloserId);
@@ -805,10 +797,7 @@ export const moveCloserCallbackToLead = asyncHandler(async (req, res) => {
     trimOrNull(req.body.websiteLink) ||
     trimOrNull(req.body.businessLink) ||
     trimOrNull(callback.businessLink);
-  if (!websiteLink) {
-    throw new ApiError(400, 'Website Link is required');
-  }
-  if (!/^https?:\/\//i.test(websiteLink)) {
+  if (websiteLink && !/^https?:\/\//i.test(websiteLink)) {
     websiteLink = `https://${websiteLink}`;
   }
 
@@ -837,7 +826,9 @@ export const moveCloserCallbackToLead = asyncHandler(async (req, res) => {
     businessEmail: trimOrNull(req.body.businessEmail),
     personalEmail: trimOrNull(req.body.personalEmail),
     gmbLink: trimOrNull(req.body.gmbLink),
+    socialLinks: trimOrNull(req.body.socialLinks),
     serviceAreas: trimOrNull(req.body.serviceAreas),
+    clientServices: trimOrNull(req.body.clientServices),
     servicesOffered,
     paymentOffered: payment.paymentOffered,
     paymentReceived: payment.paymentReceived,

@@ -238,6 +238,14 @@ export default function TechHeadQueuePage() {
                         </div>
                         <div>
                           <dt className="text-[11px] uppercase text-zinc-500">
+                            Client Services
+                          </dt>
+                          <dd className="text-zinc-300">
+                            {lead.clientServices || '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[11px] uppercase text-zinc-500">
                             Upsell Services
                           </dt>
                           <dd className="text-zinc-300">
@@ -263,7 +271,7 @@ export default function TechHeadQueuePage() {
                             rel="noreferrer"
                             className="text-orange-400 hover:underline"
                           >
-                            Website
+                            Source Link
                           </a>
                         ) : null}
                       </div>

@@ -473,7 +473,7 @@ export default function MyProjectsPage() {
                       {workspaceJd !== 'SEO Expert' ? (
                         <ExternalLink
                           href={project.websiteLink}
-                          label="Website"
+                          label="Source Link"
                         />
                       ) : null}
                       {workspaceJd !== 'Developer' ? (
@@ -488,6 +488,9 @@ export default function MyProjectsPage() {
                     <Detail label="Service Areas">
                       {project.serviceAreas}
                     </Detail>
+                    <Detail label="Client Services">
+                      {project.clientServices}
+                    </Detail>
                     <Detail label="Services Offered">
                       {project.servicesOffered}
                     </Detail>
@@ -501,7 +504,7 @@ export default function MyProjectsPage() {
                         '—'
                       )}
                     </Detail>
-                    <Detail label="Website">
+                    <Detail label="Source Link">
                       {project.websiteLink ? (
                         <a
                           href={project.websiteLink}
@@ -509,7 +512,7 @@ export default function MyProjectsPage() {
                           rel="noreferrer"
                           className="text-orange-400 hover:underline"
                         >
-                          Open website
+                          Open source link
                         </a>
                       ) : (
                         '—'

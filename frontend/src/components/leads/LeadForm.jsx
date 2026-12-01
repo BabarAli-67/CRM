@@ -119,6 +119,7 @@ const emptyForm = {
   gmbLink: '',
   socialLinks: '',
   serviceAreas: '',
+  clientServices: '',
   servicesOffered: '',
   contractEnabled: false,
   contractMonths: 3,
@@ -175,6 +176,7 @@ const mapInitialToForm = (initialValues) => {
     gmbLink: initialValues.gmbLink || '',
     socialLinks: initialValues.socialLinks || '',
     serviceAreas: initialValues.serviceAreas || '',
+    clientServices: initialValues.clientServices || '',
     servicesOffered: stripContractLabel(initialValues.servicesOffered || ''),
     contractEnabled: Boolean(initialValues.contractEnabled),
     contractMonths: (() => {
@@ -490,12 +492,24 @@ export default function LeadForm({
       );
     }
 
+    const clientName = form.clientName.trim();
     const personalPhone = form.personalPhone.trim() || null;
     const businessPhone = form.businessPhone.trim() || null;
     const websiteLink = normalizeUrl(form.websiteLink);
+    const serviceAreas = form.serviceAreas.trim();
+    const clientServices = form.clientServices.trim();
     const servicesOffered = form.servicesOffered.trim();
-    if (!websiteLink) {
-      throw new Error('Website Link is required.');
+    if (!clientName) {
+      throw new Error('Client Name is required.');
+    }
+    if (!personalPhone) {
+      throw new Error('Personal Phone Number is required.');
+    }
+    if (!serviceAreas) {
+      throw new Error('Service Areas is required.');
+    }
+    if (!clientServices) {
+      throw new Error('Client Services is required.');
     }
     if (!servicesOffered) {
       throw new Error('Services Offered is required.');
@@ -523,7 +537,7 @@ export default function LeadForm({
     }
 
     const payload = {
-      clientName: form.clientName.trim() || null,
+      clientName,
       businessName: form.businessName.trim(),
       personalPhone,
       businessPhone,
@@ -532,7 +546,8 @@ export default function LeadForm({
       websiteLink,
       gmbLink: normalizeUrl(form.gmbLink),
       socialLinks: form.socialLinks.trim() || null,
-      serviceAreas: form.serviceAreas.trim() || null,
+      serviceAreas,
+      clientServices,
       servicesOffered: finalServices,
       paymentOffered: finalOffered,
       paymentReceived,
@@ -558,8 +573,23 @@ export default function LeadForm({
       return;
     }
 
-    if (!form.websiteLink.trim()) {
-      setError('Website Link is required.');
+    if (!form.clientName.trim()) {
+      setError('Client Name is required.');
+      return;
+    }
+
+    if (!form.personalPhone.trim()) {
+      setError('Personal Phone Number is required.');
+      return;
+    }
+
+    if (!form.serviceAreas.trim()) {
+      setError('Service Areas is required.');
+      return;
+    }
+
+    if (!form.clientServices.trim()) {
+      setError('Client Services is required.');
       return;
     }
 
@@ -686,13 +716,17 @@ export default function LeadForm({
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className={labelClass}>
-              <span>Client Name</span>
+              <span>
+                Client Name <span className="text-[#F25E26]">*</span>
+              </span>
               <input
+                required
                 value={form.clientName}
                 onChange={handleChange('clientName')}
                 className={fieldClass}
                 autoComplete="name"
                 placeholder="Contact person"
+                aria-required="true"
               />
             </label>
 
@@ -710,13 +744,17 @@ export default function LeadForm({
             </label>
 
             <label className={labelClass}>
-              <span>Personal Phone No</span>
+              <span>
+                Personal Phone No <span className="text-[#F25E26]">*</span>
+              </span>
               <input
+                required
                 value={form.personalPhone}
                 onChange={handleChange('personalPhone')}
                 className={fieldClass}
                 autoComplete="tel"
-                placeholder="+92 …"
+                placeholder="+1 …"
+                aria-required="true"
               />
             </label>
 
@@ -727,22 +765,18 @@ export default function LeadForm({
                 onChange={handleChange('businessPhone')}
                 className={fieldClass}
                 autoComplete="tel"
-                placeholder="+92 …"
+                placeholder="+1 …"
               />
             </label>
 
             <label className={labelClass}>
-              <span>
-                Website Link <span className="text-[#F25E26]">*</span>
-              </span>
+              <span>Source Link</span>
               <input
-                required
                 type="url"
                 placeholder="https://"
                 value={form.websiteLink}
                 onChange={handleChange('websiteLink')}
                 className={fieldClass}
-                aria-required="true"
               />
             </label>
 
@@ -792,12 +826,30 @@ export default function LeadForm({
             </label>
 
             <label className={labelClass}>
-              <span>Service Areas</span>
+              <span>
+                Service Areas <span className="text-[#F25E26]">*</span>
+              </span>
               <input
+                required
                 value={form.serviceAreas}
                 onChange={handleChange('serviceAreas')}
                 className={fieldClass}
                 placeholder="City, State, or Region"
+                aria-required="true"
+              />
+            </label>
+
+            <label className={labelClass}>
+              <span>
+                Client Services <span className="text-[#F25E26]">*</span>
+              </span>
+              <input
+                required
+                value={form.clientServices}
+                onChange={handleChange('clientServices')}
+                className={fieldClass}
+                placeholder="What services does the client offer?"
+                aria-required="true"
               />
             </label>
 

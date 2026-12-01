@@ -3310,7 +3310,7 @@ export const assignHandover = asyncHandler(async (req, res) => {
 });
 
 const MY_PROJECTS_SELECT =
-  'businessName serviceAreas websiteLink servicesOffered socialLinks gmbLink handover.onboardingNotes handover.cstStatus handover.techStatus handover.clientOpsStatus handover.clientStatus handover.isPriority handover.priorityAssignedAt handover.developedWebsiteUrl handover.gmbOpsStatus handover.websiteSeoOpsStatus handover.projectNumber handover.assignedAt handover.completedAt handover.assignedTechId handover.assignedTechIds handover.upsellLedger handover.upscale handover.upscaleNotes handover.comments handover.portfolioKeywords handover.monthlyReports handover.techTaskNotes handover.creativeRequests handover.internTasks handover.keywordsRankedConfirmation handover.developerHandoffs createdAt updatedAt';
+  'businessName serviceAreas clientServices websiteLink servicesOffered socialLinks gmbLink handover.onboardingNotes handover.cstStatus handover.techStatus handover.clientOpsStatus handover.clientStatus handover.isPriority handover.priorityAssignedAt handover.developedWebsiteUrl handover.gmbOpsStatus handover.websiteSeoOpsStatus handover.projectNumber handover.assignedAt handover.completedAt handover.assignedTechId handover.assignedTechIds handover.upsellLedger handover.upscale handover.upscaleNotes handover.comments handover.portfolioKeywords handover.monthlyReports handover.techTaskNotes handover.creativeRequests handover.internTasks handover.keywordsRankedConfirmation handover.developerHandoffs createdAt updatedAt';
 
 const normalizeDevelopedWebsiteUrl = (raw) => {
   const trimmed = String(raw || '').trim();

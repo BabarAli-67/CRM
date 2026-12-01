@@ -156,6 +156,7 @@ const UPDATABLE_FIELDS = [
   'gmbLink',
   'socialLinks',
   'serviceAreas',
+  'clientServices',
   'servicesOffered',
   'paymentOffered',
   'paymentReceived',
@@ -235,9 +236,6 @@ export const createLead = asyncHandler(async (req, res) => {
   }
 
   const websiteLink = trimOrNull(req.body.websiteLink);
-  if (!websiteLink) {
-    throw new ApiError(400, 'Website Link is required');
-  }
 
   const servicesOffered = trimOrNull(req.body.servicesOffered);
   if (!servicesOffered) {

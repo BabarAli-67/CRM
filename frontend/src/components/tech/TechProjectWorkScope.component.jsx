@@ -77,6 +77,7 @@ export default function TechProjectWorkScope({
 
       <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Detail label="Service Areas">{lead.serviceAreas}</Detail>
+        <Detail label="Client Services">{lead.clientServices}</Detail>
         <Detail label="Services Offered">{lead.servicesOffered}</Detail>
         <Detail label="Upsell Services">
           {upsellLabels.length ? upsellLabels.join(', ') : '—'}
@@ -84,7 +85,7 @@ export default function TechProjectWorkScope({
         <Detail label="Social Links">
           {social ? <span className="whitespace-pre-wrap">{social}</span> : '—'}
         </Detail>
-        <Detail label="Website">
+        <Detail label="Source Link">
           {lead.websiteLink ? (
             <a
               href={lead.websiteLink}
@@ -92,7 +93,7 @@ export default function TechProjectWorkScope({
               rel="noreferrer"
               className="text-orange-400 hover:underline"
             >
-              Open website
+              Open source link
             </a>
           ) : (
             '—'

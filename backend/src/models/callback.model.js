@@ -23,7 +23,7 @@ const callbackSchema = new mongoose.Schema(
     },
     businessLink: {
       type: String,
-      required: true,
+      default: null,
       trim: true,
     },
     callbackAt: {

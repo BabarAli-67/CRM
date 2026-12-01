@@ -137,7 +137,7 @@ const numInputClass =
 
 /**
  * Sales-agent add / edit callback modal.
- * Fields: Business Name*, Personal Phone, Business Phone, Website*,
+ * Fields: Business Name*, Personal Phone, Business Phone, Source Link (optional),
  * Assign Closer*, Date*, Time* (PKT), Notes.
  */
 export default function CallbackForm({
@@ -228,15 +228,15 @@ export default function CallbackForm({
 
     const name = businessName.trim();
     let link = businessLink.trim();
-    if (!name || !link) {
-      setError('Business Name and Website Link are required.');
+    if (!name) {
+      setError('Business Name is required.');
       return;
     }
     if (!assignedCloserId) {
       setError('Please assign a closer.');
       return;
     }
-    if (!/^https?:\/\//i.test(link)) {
+    if (link && !/^https?:\/\//i.test(link)) {
       link = `https://${link}`;
     }
 
@@ -265,7 +265,7 @@ export default function CallbackForm({
         businessName: name,
         personalPhone: personalPhone.trim() || null,
         businessPhone: businessPhone.trim() || null,
-        businessLink: link,
+        businessLink: link || null,
         callbackAt: iso,
         notes: notes.trim() || undefined,
         assignedCloserId,
@@ -336,7 +336,7 @@ export default function CallbackForm({
                 value={personalPhone}
                 onChange={(e) => setPersonalPhone(e.target.value)}
                 className={fieldClass}
-                placeholder="+92 …"
+                placeholder="+1 …"
               />
             </label>
 
@@ -346,22 +346,18 @@ export default function CallbackForm({
                 value={businessPhone}
                 onChange={(e) => setBusinessPhone(e.target.value)}
                 className={fieldClass}
-                placeholder="+92 …"
+                placeholder="+1 …"
               />
             </label>
 
             <label className="block space-y-1.5 text-sm text-[#A3A3A3]">
-              <span className="font-medium text-white">
-                Website Link <span className="text-[#F25E26]">*</span>
-              </span>
+              <span className="font-medium text-white">Source Link</span>
               <input
-                required
                 type="url"
                 placeholder="https://"
                 value={businessLink}
                 onChange={(e) => setBusinessLink(e.target.value)}
                 className={fieldClass}
-                aria-required="true"
               />
             </label>
 

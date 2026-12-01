@@ -25,7 +25,7 @@ const leadSchema = new mongoose.Schema(
     },
     websiteLink: {
       type: String,
-      required: true,
+      default: null,
       trim: true,
     },
     closerId: {
@@ -73,6 +73,12 @@ const leadSchema = new mongoose.Schema(
       trim: true,
     },
     serviceAreas: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+    /** Client’s own services / offerings (Agent Lead Form). */
+    clientServices: {
       type: String,
       default: null,
       trim: true,

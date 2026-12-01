@@ -68,7 +68,9 @@ export const matchesTechSearch = (lead, query) => {
   return haystack(
     lead?.businessName,
     lead?.serviceAreas,
+    lead?.clientServices,
     lead?.servicesOffered,
+    lead?.websiteLink,
     lead?.socialLinks
   ).includes(q);
 };

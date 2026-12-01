@@ -175,6 +175,12 @@ export default function TechHeadProjectCard({
             </div>
             <div>
               <dt className="text-[11px] uppercase text-zinc-500">
+                Client Services
+              </dt>
+              <dd className="text-zinc-300">{lead.clientServices || '—'}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase text-zinc-500">
                 Services Offered
               </dt>
               <dd className="text-zinc-300">{lead.servicesOffered || '—'}</dd>
@@ -196,7 +202,9 @@ export default function TechHeadProjectCard({
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] uppercase text-zinc-500">Website</dt>
+              <dt className="text-[11px] uppercase text-zinc-500">
+                Source Link
+              </dt>
               <dd className="text-zinc-300">
                 {lead.websiteLink ? (
                   <a
@@ -205,7 +213,7 @@ export default function TechHeadProjectCard({
                     rel="noreferrer"
                     className="text-orange-400 hover:underline"
                   >
-                    Open website
+                    Open source link
                   </a>
                 ) : (
                   '—'

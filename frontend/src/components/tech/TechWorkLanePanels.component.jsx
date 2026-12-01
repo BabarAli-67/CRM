@@ -212,7 +212,7 @@ export default function TechWorkLanePanels({
           <dl className="mt-4 grid gap-3">
             <div>
               <dt className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
-                Original Website
+                Source Link
               </dt>
               <dd className="mt-0.5 text-sm text-zinc-300">
                 {lead.websiteLink ? (
@@ -222,7 +222,7 @@ export default function TechWorkLanePanels({
                     rel="noreferrer"
                     className="text-orange-400 hover:underline"
                   >
-                    Open website
+                    Open source link
                   </a>
                 ) : (
                   '—'

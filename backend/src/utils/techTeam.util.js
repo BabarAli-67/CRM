@@ -262,9 +262,10 @@ export const filterCommentsForViewerRole = (comments, _role) => {
  * Strip contact + GMB + ALL financial / payment / retention data for
  * Tech Head + Tech Specialist.
  * Approved work fields only:
- * Business Name, Service Areas, Website Link, Services Offered,
- * Upsell name/notes (no pricing), Social Links.
- * Never includes: businessPhone, businessEmail, gmbLink, pricing, cards, internActivity.
+ * Business Name, Service Areas, Client Services, Source Link (websiteLink),
+ * Services Offered, Upsell name/notes (no pricing), Social Links.
+ * Never includes: personalPhone, businessPhone, personalEmail, businessEmail,
+ * gmbLink, pricing, cards, billing, internActivity.
  */
 export const toTechSafeClient = (lead) => {
   if (!lead) return null;
@@ -333,6 +334,7 @@ export const toTechSafeClient = (lead) => {
     _id: obj._id,
     businessName: obj.businessName || null,
     serviceAreas: obj.serviceAreas || null,
+    clientServices: obj.clientServices || null,
     websiteLink: obj.websiteLink || null,
     servicesOffered: obj.servicesOffered || null,
     socialLinks: obj.socialLinks || null,
