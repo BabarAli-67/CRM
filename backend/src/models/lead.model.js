@@ -355,10 +355,11 @@ const leadSchema = new mongoose.Schema(
         /**
          * Permanent Tech Department project number (#1, #2, …).
          * Assigned on onboard; never reused or renumbered.
+         * No default — omit the field until assigned (avoids unique-index
+         * collisions on explicit null).
          */
         projectNumber: {
           type: Number,
-          default: null,
           min: 1,
         },
         assignedTechId: {
@@ -1150,6 +1151,23 @@ leadSchema.pre('validate', function syncPaymentPending() {
   this.paymentPending = Math.max(0, offered - received);
 });
 
+/** Never persist null / 0 project numbers — omit the path instead. */
+leadSchema.pre('save', function omitUnsetProjectNumber() {
+  if (!this.handover) return;
+  const raw = this.handover.projectNumber;
+  const n = Number(raw);
+  if (raw == null || raw === '' || !Number.isFinite(n) || n < 1) {
+    this.set('handover.projectNumber', undefined);
+    if (
+      this.handover &&
+      Object.prototype.hasOwnProperty.call(this.handover, 'projectNumber')
+    ) {
+      delete this.handover.projectNumber;
+      this.markModified('handover');
+    }
+  }
+});
+
 leadSchema.index({ agentId: 1, stage: 1 });
 leadSchema.index({ closerId: 1, stage: 1 });
 leadSchema.index({ status: 1, stage: 1, closerId: 1 });
@@ -1157,9 +1175,19 @@ leadSchema.index({ 'followUp.callbackAt': 1 });
 leadSchema.index({ 'handover.assignedTechId': 1, 'handover.cstStatus': 1 });
 leadSchema.index({ 'handover.assignedTechIds': 1, 'handover.cstStatus': 1 });
 leadSchema.index({ status: 1, createdAt: 1 });
+/**
+ * Unique only for real assigned numbers. Sparse alone is not enough —
+ * MongoDB still indexes explicit `null`, which caused E11000 collisions.
+ */
 leadSchema.index(
   { 'handover.projectNumber': 1 },
-  { unique: true, sparse: true }
+  {
+    unique: true,
+    name: 'handover.projectNumber_unique_partial',
+    partialFilterExpression: {
+      'handover.projectNumber': { $type: 'number', $gt: 0 },
+    },
+  }
 );
 
 export default mongoose.model('Lead', leadSchema);

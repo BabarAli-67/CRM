@@ -2,6 +2,8 @@ import Counter from '../models/counter.model.js';
 import Lead from '../models/lead.model.js';
 
 const COUNTER_ID = 'techProjectNumber';
+const LEGACY_PROJECT_NUMBER_INDEX = 'handover.projectNumber_1';
+const PARTIAL_PROJECT_NUMBER_INDEX = 'handover.projectNumber_unique_partial';
 
 const TECH_PIPELINE_STATUSES = [
   'onboarded',
@@ -22,6 +24,104 @@ export const allocateTechProjectNumber = async () => {
 };
 
 /**
+ * Strip explicit null / invalid projectNumber values so they are not indexed.
+ */
+export const unsetInvalidProjectNumbers = async () => {
+  const result = await Lead.updateMany(
+    {
+      $or: [
+        { 'handover.projectNumber': null },
+        { 'handover.projectNumber': { $lte: 0 } },
+        { 'handover.projectNumber': { $type: 'string' } },
+      ],
+    },
+    { $unset: { 'handover.projectNumber': 1 } }
+  );
+  const modified = result.modifiedCount ?? result.nModified ?? 0;
+  if (modified > 0) {
+    console.log(
+      `Tech project numbers: unset invalid/null projectNumber on ${modified} lead(s).`
+    );
+  }
+  return modified;
+};
+
+/**
+ * Drop the legacy unique index (indexes null) and ensure the partial unique index.
+ *
+ * Manual equivalent in mongosh:
+ *   db.leads.dropIndex("handover.projectNumber_1")
+ *   db.leads.createIndex(
+ *     { "handover.projectNumber": 1 },
+ *     {
+ *       unique: true,
+ *       name: "handover.projectNumber_unique_partial",
+ *       partialFilterExpression: {
+ *         "handover.projectNumber": { $type: "number", $gt: 0 }
+ *       }
+ *     }
+ *   )
+ */
+export const ensureProjectNumberIndex = async () => {
+  const collection = Lead.collection;
+  let indexes = [];
+  try {
+    indexes = await collection.indexes();
+  } catch (error) {
+    console.warn('Could not list leads indexes:', error.message);
+    return { droppedLegacy: false, ensuredPartial: false };
+  }
+
+  const legacy = indexes.find((idx) => idx.name === LEGACY_PROJECT_NUMBER_INDEX);
+  let droppedLegacy = false;
+  if (legacy) {
+    try {
+      await collection.dropIndex(LEGACY_PROJECT_NUMBER_INDEX);
+      droppedLegacy = true;
+      console.log(
+        `Dropped legacy index ${LEGACY_PROJECT_NUMBER_INDEX} (unique-on-null).`
+      );
+    } catch (error) {
+      // Index may already be gone between list and drop.
+      if (!/index not found/i.test(String(error.message || ''))) {
+        console.warn(
+          `Could not drop ${LEGACY_PROJECT_NUMBER_INDEX}:`,
+          error.message
+        );
+      }
+    }
+  }
+
+  const hasPartial = indexes.some(
+    (idx) => idx.name === PARTIAL_PROJECT_NUMBER_INDEX
+  );
+  let ensuredPartial = hasPartial;
+  if (!hasPartial) {
+    try {
+      await collection.createIndex(
+        { 'handover.projectNumber': 1 },
+        {
+          unique: true,
+          name: PARTIAL_PROJECT_NUMBER_INDEX,
+          partialFilterExpression: {
+            'handover.projectNumber': { $type: 'number', $gt: 0 },
+          },
+        }
+      );
+      ensuredPartial = true;
+      console.log(`Ensured index ${PARTIAL_PROJECT_NUMBER_INDEX}.`);
+    } catch (error) {
+      console.warn(
+        `Could not create ${PARTIAL_PROJECT_NUMBER_INDEX}:`,
+        error.message
+      );
+    }
+  }
+
+  return { droppedLegacy, ensuredPartial };
+};
+
+/**
  * Ensure a lead in the Tech pipeline has a permanent projectNumber.
  * Safe to call repeatedly — never renumbers an existing value.
  */
@@ -34,6 +134,14 @@ export const ensureLeadProjectNumber = async (lead) => {
   ) {
     return lead.handover.projectNumber;
   }
+  // Clear accidental null before assigning so unique index stays clean.
+  if (
+    lead.handover.projectNumber == null ||
+    Number(lead.handover.projectNumber) <= 0
+  ) {
+    lead.set?.('handover.projectNumber', undefined);
+    delete lead.handover.projectNumber;
+  }
   const next = await allocateTechProjectNumber();
   lead.handover.projectNumber = next;
   await lead.save();
@@ -45,6 +153,9 @@ export const ensureLeadProjectNumber = async (lead) => {
  * Syncs the counter to the highest assigned number first.
  */
 export const backfillTechProjectNumbers = async () => {
+  await unsetInvalidProjectNumbers();
+  await ensureProjectNumberIndex();
+
   const maxDoc = await Lead.findOne({
     'handover.projectNumber': { $type: 'number', $gt: 0 },
   })
