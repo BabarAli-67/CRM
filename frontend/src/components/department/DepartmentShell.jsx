@@ -13,9 +13,13 @@ import MessengerIcon from '../MessengerIcon.component.jsx';
 import SessionIdentityBadge from '../SessionIdentityBadge.component.jsx';
 import useAuth from '../../hooks/useAuth.hook.js';
 import { getHistory, getTodayStatus } from '../../services/attendance.service.js';
-import { getMyClosedCount } from '../../services/stats.service.js';
+import {
+  getMyClosedCount,
+  getMySalesTarget,
+} from '../../services/stats.service.js';
 import { getShift } from '../../services/shift.service.js';
 import { currentPktMonth } from '../../utils/pktMonth.util.js';
+import TargetProgressBar from '../sales/TargetProgressBar.jsx';
 const ROLE_LABELS = {
   super_admin: 'Super Admin',
   admin: 'Admin Auditor',
@@ -232,6 +236,13 @@ function DepartmentKpiStrip({ role }) {
     refetchInterval: 60_000,
   });
 
+  const { data: salesTarget } = useQuery({
+    queryKey: ['mySalesTarget', month],
+    queryFn: () => getMySalesTarget(month),
+    enabled: showClosedCount,
+    refetchInterval: 60_000,
+  });
+
   const { data: historyRecords = [] } = useQuery({
     queryKey: ['attendanceHistory', month],
     queryFn: () => getHistory(month),
@@ -317,8 +328,18 @@ function DepartmentKpiStrip({ role }) {
       : '—'
     : formatWorkedDuration(monthlyMinutes);
 
+  const targetAssigned = salesTarget?.targetAssigned ?? 0;
+  const targetAchieved = salesTarget?.targetAchieved ?? 0;
+  const targetRemaining = salesTarget?.remaining ?? 0;
+  const targetPercent = salesTarget?.progressPercent ?? 0;
+  const hasTarget = Boolean(salesTarget?.hasTarget);
+
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <div
+      className={`grid grid-cols-1 gap-4 ${
+        showClosedCount ? 'sm:grid-cols-2 xl:grid-cols-4' : 'sm:grid-cols-3'
+      }`}
+    >
       <div className="rounded-xl border border-white/10 bg-[#111111] p-5 transition-all hover:border-white/15">
         <p className="text-xs font-medium uppercase tracking-wider text-[#A3A3A3]">
           Shift Status
@@ -353,6 +374,34 @@ function DepartmentKpiStrip({ role }) {
           {activityValue}
         </p>
       </div>
+
+      {showClosedCount ? (
+        <div className="rounded-xl border border-white/10 bg-[#111111] p-5 transition-all hover:border-white/15">
+          <p className="text-xs font-medium uppercase tracking-wider text-[#A3A3A3]">
+            Sales Target
+          </p>
+          <p className="mt-1 text-sm text-white/70">
+            {hasTarget
+              ? `${Number(targetAchieved).toLocaleString('en-US')} / ${Number(
+                  targetAssigned
+                ).toLocaleString('en-US')}`
+              : 'No target assigned'}
+          </p>
+          {hasTarget ? (
+            <div className="mt-3 space-y-2">
+              <TargetProgressBar percent={targetPercent} size="sm" />
+              <p className="text-[11px] text-[#A3A3A3]">
+                Remaining{' '}
+                <span className="tabular-nums text-zinc-300">
+                  {Number(targetRemaining).toLocaleString('en-US')}
+                </span>
+              </p>
+            </div>
+          ) : (
+            <p className="mt-3 text-sm text-[#A3A3A3]">Awaiting Super Admin</p>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

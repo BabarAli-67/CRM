@@ -4,6 +4,7 @@ import {
   Activity,
   BriefcaseBusiness,
   ClipboardList,
+  Gauge,
   Headphones,
   PieChart as PieChartIcon,
   Users,
@@ -30,6 +31,7 @@ function resolveAdminRoleLabel(role) {
 
 function resolveAdminTitle(pathname, search, overrideTitle) {
   if (overrideTitle) return overrideTitle;
+  if (pathname.startsWith('/admin/performance')) return 'Performance';
   if (pathname.startsWith('/admin/departments/sales')) return 'Sales';
   if (pathname.startsWith('/admin/departments/tech')) return 'Tech';
   if (pathname.startsWith('/admin/departments/cst')) return 'CST';
@@ -79,6 +81,11 @@ export default function AdminShell({ title, children }) {
         to: '/admin/departments/cst',
         label: 'CST',
         icon: Headphones,
+      },
+      {
+        to: '/admin/performance',
+        label: 'Performance',
+        icon: Gauge,
       },
       {
         to: `${homePath}?tab=directory`,

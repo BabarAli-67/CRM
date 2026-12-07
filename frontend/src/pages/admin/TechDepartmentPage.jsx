@@ -28,6 +28,7 @@ const STAGE_FILTERS = [
 
 const SECTION_TABS = [
   { id: 'projects', label: 'Tech Projects' },
+  { id: 'reports', label: 'Person Reports' },
   { id: 'interns', label: 'Intern Activity' },
   { id: 'users', label: 'Users' },
 ];
@@ -190,8 +191,14 @@ export default function TechDepartmentPage() {
 
   const summary = data?.summary;
   const projects = data?.projects || [];
+  const personReports = data?.personReports || [];
   const internActivity = data?.internActivity || [];
   const techUsers = data?.users || [];
+
+  const limitedPersonReports = useLimitedList(personReports, {
+    resetKey: 'tech-person-reports',
+    dateFields: [],
+  });
 
   const filteredProjects = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -300,7 +307,7 @@ export default function TechDepartmentPage() {
     <AdminShell title="Tech">
       <div className="space-y-6">
         <p className="text-sm text-zinc-400">
-          Tech projects · Intern Activity · Users
+          Tech projects · Person Reports · Intern Activity · Users
           {canWrite ? '' : ' · read-only for Auditor'}
           {isFetching && !isLoading ? ' · refreshing…' : ''}
         </p>
@@ -368,7 +375,9 @@ export default function TechDepartmentPage() {
                       ? ` (${internActivity.length})`
                       : tab.id === 'users'
                         ? ` (${techUsers.length})`
-                        : ''}
+                        : tab.id === 'reports'
+                          ? ` (${personReports.length})`
+                          : ''}
                   </button>
                 );
               })}
@@ -457,16 +466,25 @@ export default function TechDepartmentPage() {
                               <td className="px-4 py-3">
                                 <Link
                                   to={`/admin/departments/tech/project/${row.leadId}`}
-                                  className="font-medium text-white hover:text-[#FF4B26]"
+                                  className="font-medium text-[#FF4B26] underline-offset-2 hover:text-white hover:underline"
                                 >
                                   {row.businessName || '—'}
                                   {row.projectNumber != null
                                     ? ` · #${row.projectNumber}`
                                     : ''}
                                 </Link>
-                                <p className="text-xs text-zinc-500">
-                                  {row.clientName || '—'}
-                                </p>
+                                {row.clientName ? (
+                                  <p className="mt-0.5">
+                                    <Link
+                                      to={`/admin/departments/tech/project/${row.leadId}`}
+                                      className="text-xs text-zinc-400 underline-offset-2 hover:text-[#FF4B26] hover:underline"
+                                    >
+                                      {row.clientName}
+                                    </Link>
+                                  </p>
+                                ) : (
+                                  <p className="text-xs text-zinc-500">—</p>
+                                )}
                               </td>
                               <td className="px-4 py-3">
                                 <span className="inline-flex items-center rounded-full bg-white/[0.04] px-2.5 py-0.5 text-xs font-semibold text-zinc-200 ring-1 ring-white/10">
@@ -520,6 +538,135 @@ export default function TechDepartmentPage() {
                   />
                 </section>
               </>
+            ) : section === 'reports' ? (
+              <section className="space-y-3">
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-lg font-semibold text-white">
+                      Tech Person Reports
+                    </h2>
+                    <p className="mt-1 text-sm text-zinc-500">
+                      Assigned / completed / pending by Tech Head and each
+                      specialist · click a project for the shared workspace
+                    </p>
+                  </div>
+                  <p className="text-sm text-zinc-500">
+                    {limitedPersonReports.visibleCount} of{' '}
+                    {limitedPersonReports.total} shown
+                  </p>
+                </div>
+
+                <AdminTableScroll>
+                  {personReports.length === 0 ? (
+                    <p className="py-10 text-center text-sm text-zinc-500">
+                      No Tech people to report on yet.
+                    </p>
+                  ) : (
+                    <table className="min-w-full text-left text-sm text-zinc-200">
+                      <thead className={ADMIN_THEAD}>
+                        <tr>
+                          <th className="px-4 py-3">Tech Person</th>
+                          <th className="px-4 py-3">Role</th>
+                          <th className="px-4 py-3">Assigned</th>
+                          <th className="px-4 py-3">Completed</th>
+                          <th className="px-4 py-3">Pending</th>
+                          <th className="px-4 py-3">Active / Assigned Projects</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {limitedPersonReports.items.map((row) => {
+                          const activeProjects = (
+                            Array.isArray(row.projects) ? row.projects : []
+                          ).filter((p) => p.progress === 'in_progress');
+                          const listed =
+                            activeProjects.length > 0
+                              ? activeProjects
+                              : (row.projects || []).slice(0, 6);
+                          return (
+                            <tr
+                              key={String(row.userId)}
+                              className={ADMIN_ROW}
+                            >
+                              <td className="px-4 py-3">
+                                <p className="font-medium text-white">
+                                  {row.fullName || row.username || '—'}
+                                </p>
+                                {row.username ? (
+                                  <p className="text-xs text-zinc-500">
+                                    @{row.username}
+                                  </p>
+                                ) : null}
+                              </td>
+                              <td className="px-4 py-3">
+                                <span className="inline-flex items-center rounded-full bg-white/[0.04] px-2.5 py-0.5 text-xs font-semibold text-zinc-200 ring-1 ring-white/10">
+                                  {row.roleLabel || '—'}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 tabular-nums font-semibold text-white">
+                                {row.assignedCount ?? 0}
+                              </td>
+                              <td className="px-4 py-3">
+                                <span className="inline-flex min-w-[2.25rem] items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-sm font-semibold tabular-nums text-emerald-300">
+                                  {row.completedCount ?? 0}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                <span className="inline-flex min-w-[2.25rem] items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-sm font-semibold tabular-nums text-amber-200">
+                                  {row.pendingCount ?? 0}
+                                </span>
+                              </td>
+                              <td className="max-w-[18rem] px-4 py-3">
+                                {listed.length === 0 ? (
+                                  <span className="text-zinc-500">—</span>
+                                ) : (
+                                  <ul className="space-y-1">
+                                    {listed.map((project) => (
+                                      <li key={String(project.leadId)}>
+                                        <Link
+                                          to={`/admin/departments/tech/project/${project.leadId}`}
+                                          className="font-medium text-[#FF4B26] hover:underline"
+                                        >
+                                          {project.businessName ||
+                                            project.clientName ||
+                                            'Project'}
+                                          {project.projectNumber != null
+                                            ? ` · #${project.projectNumber}`
+                                            : ''}
+                                        </Link>
+                                        <span className="ml-2 text-[11px] text-zinc-500">
+                                          {project.stageLabel ||
+                                            project.progressLabel ||
+                                            ''}
+                                        </span>
+                                      </li>
+                                    ))}
+                                    {(row.projects || []).length >
+                                    listed.length ? (
+                                      <li className="text-xs text-zinc-500">
+                                        +
+                                        {(row.projects || []).length -
+                                          listed.length}{' '}
+                                        more
+                                      </li>
+                                    ) : null}
+                                  </ul>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </AdminTableScroll>
+                <ShowAllBar
+                  total={limitedPersonReports.total}
+                  visibleCount={limitedPersonReports.visibleCount}
+                  showAll={limitedPersonReports.showAll}
+                  onToggle={limitedPersonReports.toggle}
+                  limit={limitedPersonReports.limit}
+                />
+              </section>
             ) : section === 'interns' ? (
               <section className="space-y-3">
                 <div>
@@ -633,12 +780,15 @@ export default function TechDepartmentPage() {
                         className={`${ADMIN_CARD} space-y-2 p-4`}
                       >
                         <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-                          <span className="font-medium text-zinc-300">
+                          <Link
+                            to={`/admin/departments/tech/project/${item.leadId}`}
+                            className="font-medium text-[#FF4B26] underline-offset-2 hover:text-white hover:underline"
+                          >
                             {item.businessName || 'Client'}
                             {item.projectNumber != null
                               ? ` · #${item.projectNumber}`
                               : ''}
-                          </span>
+                          </Link>
                           <span>{formatPkt(item.createdAt)}</span>
                           {item.status ? (
                             <span

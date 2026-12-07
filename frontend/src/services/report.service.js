@@ -15,6 +15,16 @@ export const getSalesDepartmentReport = async (params = {}) => {
   return response.data.data;
 };
 
+/**
+ * Super Admin — assign / update a monthly sales target for an Agent or Closer.
+ * @param {string} userId
+ * @param {{ amount: number, periodKey?: string }} payload
+ */
+export const setSalesTarget = async (userId, payload) => {
+  const response = await api.put(`/reports/sales-targets/${userId}`, payload);
+  return response.data.data;
+};
+
 /** CST department clients + payment / tech summary (Admin + Auditor). */
 export const getCstDepartmentReport = async () => {
   const response = await api.get('/reports/cst-department');
@@ -24,5 +34,14 @@ export const getCstDepartmentReport = async () => {
 /** Tech department projects + silent intern activity (Admin + Auditor). */
 export const getTechDepartmentReport = async () => {
   const response = await api.get('/reports/tech-department');
+  return response.data.data;
+};
+
+/**
+ * Unified employee performance (Sales / Tech / CST).
+ * @param {{ month?: string }} [params] YYYY-MM PKT
+ */
+export const getPerformanceReport = async (params = {}) => {
+  const response = await api.get('/reports/performance', { params });
   return response.data.data;
 };

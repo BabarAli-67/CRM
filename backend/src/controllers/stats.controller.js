@@ -3,6 +3,7 @@ import { ApiError } from '../utils/apiError.util.js';
 import { ApiResponse } from '../utils/apiResponse.util.js';
 import Lead from '../models/lead.model.js';
 import { resolvePktMonthRange } from '../utils/shiftTime.util.js';
+import { getMySalesTargetPayload } from '../services/salesTarget.service.js';
 
 /** Optional ?month=YYYY-MM (PKT). Defaults to the current Asia/Karachi month. */
 export const getMyClosedCount = asyncHandler(async (req, res) => {
@@ -34,4 +35,15 @@ export const getMyClosedCount = asyncHandler(async (req, res) => {
       'Closed count retrieved'
     )
   );
+});
+
+/**
+ * GET /stats/my-sales-target
+ * Sales Agent / Closer — monthly target assigned + revenue achieved.
+ */
+export const getMySalesTarget = asyncHandler(async (req, res) => {
+  const payload = await getMySalesTargetPayload(req.user, req.query.month);
+  res
+    .status(200)
+    .json(new ApiResponse(200, payload, 'Sales target progress retrieved'));
 });

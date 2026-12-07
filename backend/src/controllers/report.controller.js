@@ -8,6 +8,12 @@ import Callback from '../models/callback.model.js';
 import Lead from '../models/lead.model.js';
 import User from '../models/user.model.js';
 import { TZ, resolvePktMonthRange } from '../utils/shiftTime.util.js';
+import {
+  getTargetsByUserIds,
+  progressPercent,
+  remainingAmount,
+  upsertSalesTarget,
+} from '../services/salesTarget.service.js';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -411,18 +417,41 @@ export const getSalesDepartmentReport = asyncHandler(async (req, res) => {
     cstUpsellRevenue +
     cstRetentionRevenue;
 
+  /** Monthly target period = PKT calendar month that contains range.start. */
+  const targetPeriodKey = dayjs(start).tz(TZ).format('YYYY-MM');
+  const targetMap = await getTargetsByUserIds(
+    [...agents, ...closers].map((u) => u._id),
+    targetPeriodKey
+  );
+
+  const withTargetFields = (row, revenue) => {
+    const assigned = targetMap.get(String(row.userId)) || 0;
+    const achieved = money(revenue);
+    return {
+      ...row,
+      targetPeriodKey,
+      targetAssigned: assigned,
+      targetAchieved: achieved,
+      targetRemaining: remainingAmount(achieved, assigned),
+      targetProgressPercent: progressPercent(achieved, assigned),
+    };
+  };
+
   const agentRows = agents.map((user) => {
     const id = String(user._id);
     const sales = agentSalesMap.get(id) || { sales: 0, revenue: 0 };
-    return {
-      userId: user._id,
-      fullName: user.fullName || null,
-      username: user.username || null,
-      callbacks: callbackMap.get(id) || 0,
-      leads: leadMap.get(id) || 0,
-      sales: sales.sales,
-      revenue: sales.revenue,
-    };
+    return withTargetFields(
+      {
+        userId: user._id,
+        fullName: user.fullName || null,
+        username: user.username || null,
+        callbacks: callbackMap.get(id) || 0,
+        leads: leadMap.get(id) || 0,
+        sales: sales.sales,
+        revenue: sales.revenue,
+      },
+      sales.revenue
+    );
   });
 
   const closerRows = closers.map((user) => {
@@ -431,13 +460,16 @@ export const getSalesDepartmentReport = asyncHandler(async (req, res) => {
       salesClosed: 0,
       revenue: 0,
     };
-    return {
-      userId: user._id,
-      fullName: user.fullName || null,
-      username: user.username || null,
-      salesClosed: sales.salesClosed,
-      revenue: sales.revenue,
-    };
+    return withTargetFields(
+      {
+        userId: user._id,
+        fullName: user.fullName || null,
+        username: user.username || null,
+        salesClosed: sales.salesClosed,
+        revenue: sales.revenue,
+      },
+      sales.revenue
+    );
   });
 
   res.status(200).json(
@@ -450,6 +482,7 @@ export const getSalesDepartmentReport = asyncHandler(async (req, res) => {
           timezone: TZ,
           start,
           end,
+          targetPeriodKey,
         },
         summary: {
           totalCallbacks,
@@ -466,6 +499,44 @@ export const getSalesDepartmentReport = asyncHandler(async (req, res) => {
         closers: closerRows,
       },
       'Sales department report retrieved'
+    )
+  );
+});
+
+/**
+ * PUT /reports/sales-targets/:userId
+ * Super Admin only — assign / update a monthly sales target.
+ */
+export const setSalesTarget = asyncHandler(async (req, res) => {
+  if (req.user?.role !== 'super_admin') {
+    throw new ApiError(403, 'Only Super Admin can assign sales targets');
+  }
+
+  const { amount, periodKey } = req.body || {};
+  const period =
+    periodKey ||
+    dayjs().tz(TZ).format('YYYY-MM');
+
+  const doc = await upsertSalesTarget({
+    userId: req.params.userId,
+    amount,
+    periodKey: period,
+    assignedBy: req.user._id,
+  });
+
+  res.status(200).json(
+    new ApiResponse(
+      200,
+      {
+        target: {
+          userId: doc.user,
+          role: doc.role,
+          periodKey: doc.periodKey,
+          amount: doc.amount,
+          updatedAt: doc.updatedAt,
+        },
+      },
+      'Sales target saved'
     )
   );
 });
@@ -824,21 +895,52 @@ const buildTechMembersByJd = (lead) => {
   return byJd;
 };
 
-const resolveTechHeadLabel = (lead, techHeads) => {
+const resolveTechHeadRef = (lead, techHeads) => {
+  const fromAssigned = [
+    lead?.handover?.assignedTechId,
+    ...(Array.isArray(lead?.handover?.assignedTechIds)
+      ? lead.handover.assignedTechIds
+      : []),
+  ];
+  for (const u of fromAssigned) {
+    if (u?.role === 'tech_head' && u._id) {
+      return {
+        userId: u._id,
+        fullName: u.fullName || null,
+        username: u.username || null,
+        label: personName(u),
+      };
+    }
+  }
+
   const comments = Array.isArray(lead.handover?.comments)
     ? lead.handover.comments
     : [];
   for (let i = comments.length - 1; i >= 0; i -= 1) {
     const by = comments[i]?.createdBy;
-    if (by?.role === 'tech_head') {
-      return personName(by);
+    if (by?.role === 'tech_head' && by._id) {
+      return {
+        userId: by._id,
+        fullName: by.fullName || null,
+        username: by.username || null,
+        label: personName(by),
+      };
     }
   }
-  if (Array.isArray(techHeads) && techHeads.length === 1) {
-    return personName(techHeads[0]);
+  if (Array.isArray(techHeads) && techHeads.length === 1 && techHeads[0]?._id) {
+    const head = techHeads[0];
+    return {
+      userId: head._id,
+      fullName: head.fullName || null,
+      username: head.username || null,
+      label: personName(head),
+    };
   }
   return null;
 };
+
+const resolveTechHeadLabel = (lead, techHeads) =>
+  resolveTechHeadRef(lead, techHeads)?.label || null;
 
 const resolveClientServicesLabel = (lead) => {
   const parts = [];
@@ -939,6 +1041,7 @@ export const getTechDepartmentReport = asyncHandler(async (_req, res) => {
 
     const membersByJd = buildTechMembersByJd(lead);
     const flatMembers = JD_BUCKETS.flatMap((jd) => membersByJd[jd] || []);
+    const techHeadRef = resolveTechHeadRef(lead, techHeads);
 
     projects.push({
       leadId: lead._id,
@@ -956,7 +1059,8 @@ export const getTechDepartmentReport = asyncHandler(async (_req, res) => {
       milestone: rawStatus,
       cstStatus: lead.handover?.cstStatus || null,
       techStatus: lead.handover?.techStatus || null,
-      assignedTechHead: resolveTechHeadLabel(lead, techHeads),
+      assignedTechHead: techHeadRef?.label || null,
+      assignedTechHeadId: techHeadRef?.userId || null,
       membersByJd,
       techMembers: flatMembers,
       developedWebsiteUrl: lead.handover?.developedWebsiteUrl || null,
@@ -1003,23 +1107,92 @@ export const getTechDepartmentReport = asyncHandler(async (_req, res) => {
     (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
   );
 
-  /** Active (live / in-progress) project assignment counts keyed by user id. */
-  const activeProjectCounts = new Map();
+  /** Per-person project tallies (assigned / completed / pending) + project list. */
+  const personReportMap = new Map();
+  const ensurePersonReport = (user) => {
+    const id = String(user._id);
+    if (personReportMap.has(id)) return personReportMap.get(id);
+    const roleLabel = resolveTechRoleLabel(user);
+    const entry = {
+      userId: user._id,
+      fullName: user.fullName || null,
+      username: user.username || null,
+      email: user.email || null,
+      role: user.role || null,
+      jd: user.jd || null,
+      roleLabel,
+      status: user.status === 'approved' ? 'Active' : 'Pending',
+      assignedCount: 0,
+      completedCount: 0,
+      pendingCount: 0,
+      projects: [],
+    };
+    personReportMap.set(id, entry);
+    return entry;
+  };
+
+  for (const user of Array.isArray(techUsers) ? techUsers : []) {
+    if (user.status === 'approved') ensurePersonReport(user);
+  }
+
   for (const project of projects) {
-    if (project.progress !== 'in_progress') continue;
     const seen = new Set();
-    const bump = (ref) => {
-      const id = ref?.userId ? String(ref.userId) : ref ? String(ref) : '';
+    const attach = (userId) => {
+      const id = userId ? String(userId) : '';
       if (!id || seen.has(id)) return;
       seen.add(id);
-      activeProjectCounts.set(id, (activeProjectCounts.get(id) || 0) + 1);
+      const user = (Array.isArray(techUsers) ? techUsers : []).find(
+        (u) => String(u._id) === id
+      );
+      if (!user || user.status !== 'approved') return;
+      const entry = ensurePersonReport(user);
+      entry.assignedCount += 1;
+      if (project.progress === 'completed') entry.completedCount += 1;
+      else if (project.progress === 'in_progress') entry.pendingCount += 1;
+      entry.projects.push({
+        leadId: project.leadId,
+        businessName: project.businessName,
+        clientName: project.clientName,
+        projectNumber: project.projectNumber,
+        progress: project.progress,
+        progressLabel: project.progressLabel,
+        stageLabel: project.stageLabel,
+      });
     };
+
     for (const member of Array.isArray(project.techMembers)
       ? project.techMembers
       : []) {
-      bump(member);
+      attach(member?.userId);
     }
+    if (project.assignedTechHeadId) attach(project.assignedTechHeadId);
   }
+
+  const personReports = Array.from(personReportMap.values())
+    .map((entry) => ({
+      ...entry,
+      projects: [...entry.projects].sort((a, b) => {
+        if (a.progress !== b.progress) {
+          return a.progress === 'in_progress' ? -1 : 1;
+        }
+        return String(a.businessName || '').localeCompare(
+          String(b.businessName || '')
+        );
+      }),
+    }))
+    .sort((a, b) => {
+      const rankA = TECH_USER_ROLE_RANK[a.roleLabel] ?? 99;
+      const rankB = TECH_USER_ROLE_RANK[b.roleLabel] ?? 99;
+      if (rankA !== rankB) return rankA - rankB;
+      const nameA = String(a.fullName || a.username || '').toLowerCase();
+      const nameB = String(b.fullName || b.username || '').toLowerCase();
+      return nameA.localeCompare(nameB);
+    });
+
+  /** Active (live / in-progress) project assignment counts keyed by user id. */
+  const activeProjectCounts = new Map(
+    personReports.map((p) => [String(p.userId), p.pendingCount])
+  );
 
   const users = (Array.isArray(techUsers) ? techUsers : [])
     .map((user) => {
@@ -1071,6 +1244,7 @@ export const getTechDepartmentReport = asyncHandler(async (_req, res) => {
           active: 'ongoing_seo',
         },
         projects,
+        personReports,
         internActivity,
         users,
       },

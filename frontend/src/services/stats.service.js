@@ -10,3 +10,14 @@ export const getMyClosedCount = async (month) => {
   });
   return response.data.data.count;
 };
+
+/**
+ * Monthly sales target progress for the current agent/closer.
+ * @param {string} [month] YYYY-MM (PKT); omit for current month
+ */
+export const getMySalesTarget = async (month) => {
+  const response = await api.get('/stats/my-sales-target', {
+    params: month ? { month } : undefined,
+  });
+  return response.data.data;
+};

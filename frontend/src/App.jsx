@@ -11,6 +11,7 @@ import SalesDepartmentPage from './pages/admin/SalesDepartmentPage.jsx';
 import TechDepartmentPage from './pages/admin/TechDepartmentPage.jsx';
 import AdminTechProjectDetailPage from './pages/admin/AdminTechProjectDetailPage.jsx';
 import CstDepartmentPage from './pages/admin/CstDepartmentPage.jsx';
+import PerformancePage from './pages/admin/PerformancePage.jsx';
 import SalesAgentDashboardPage from './pages/SalesAgentDashboard.page.jsx';
 import MyCallbacksPage from './pages/sales-agent/MyCallbacksPage.jsx';
 import MyLeadsPage from './pages/sales-agent/MyLeadsPage.jsx';
@@ -111,6 +112,14 @@ function App() {
         element={
           <RoleRoute allowedRoles={['super_admin', 'admin']}>
             <CstDepartmentPage />
+          </RoleRoute>
+        }
+      />
+      <Route
+        path="/admin/performance"
+        element={
+          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+            <PerformancePage />
           </RoleRoute>
         }
       />
