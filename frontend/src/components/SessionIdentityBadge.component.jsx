@@ -1,6 +1,6 @@
 const ROLE_FALLBACK = {
   super_admin: 'Super Admin',
-  admin: 'Auditor',
+  admin: 'Admin Auditor',
   sales_agent: 'Sales Agent',
   closer: 'Closer',
   cst_manager: 'CST Manager',

@@ -5,11 +5,11 @@ import {
   getLateQueue,
 } from '../services/attendance.service.js';
 import { formatLateDuration } from '../utils/formatLateDuration.util.js';
+import AdminTableScroll from './admin/AdminTableScroll.jsx';
 import {
   ADMIN_BTN_PRIMARY,
   ADMIN_CARD,
   ADMIN_ROW,
-  ADMIN_TABLE_WRAP,
   ADMIN_THEAD,
 } from './adminBrand.js';
 
@@ -94,7 +94,7 @@ export default function LateRequestsQueue({ readOnly = false }) {
           No pending late attendance requests.
         </div>
       ) : (
-        <div className={ADMIN_TABLE_WRAP}>
+        <AdminTableScroll>
           <table className="min-w-full text-left text-sm text-white">
             <thead className={ADMIN_THEAD}>
               <tr>
@@ -201,7 +201,7 @@ export default function LateRequestsQueue({ readOnly = false }) {
               })}
             </tbody>
           </table>
-        </div>
+        </AdminTableScroll>
       )}
     </div>
   );

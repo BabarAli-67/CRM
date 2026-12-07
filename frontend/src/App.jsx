@@ -7,6 +7,10 @@ import AdminMonitorPage from './pages/AdminMonitor.page.jsx';
 import AllCallbacksPage from './pages/admin/AllCallbacksPage.jsx';
 import PipelineOverviewPage from './pages/admin/PipelineOverviewPage.jsx';
 import MonthlyReportPage from './pages/admin/MonthlyReportPage.jsx';
+import SalesDepartmentPage from './pages/admin/SalesDepartmentPage.jsx';
+import TechDepartmentPage from './pages/admin/TechDepartmentPage.jsx';
+import AdminTechProjectDetailPage from './pages/admin/AdminTechProjectDetailPage.jsx';
+import CstDepartmentPage from './pages/admin/CstDepartmentPage.jsx';
 import SalesAgentDashboardPage from './pages/SalesAgentDashboard.page.jsx';
 import MyCallbacksPage from './pages/sales-agent/MyCallbacksPage.jsx';
 import MyLeadsPage from './pages/sales-agent/MyLeadsPage.jsx';
@@ -75,6 +79,38 @@ function App() {
         element={
           <RoleRoute allowedRoles={['super_admin', 'admin']}>
             <PipelineOverviewPage />
+          </RoleRoute>
+        }
+      />
+      <Route
+        path="/admin/departments/sales"
+        element={
+          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+            <SalesDepartmentPage />
+          </RoleRoute>
+        }
+      />
+      <Route
+        path="/admin/departments/tech"
+        element={
+          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+            <TechDepartmentPage />
+          </RoleRoute>
+        }
+      />
+      <Route
+        path="/admin/departments/tech/project/:id"
+        element={
+          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+            <AdminTechProjectDetailPage />
+          </RoleRoute>
+        }
+      />
+      <Route
+        path="/admin/departments/cst"
+        element={
+          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+            <CstDepartmentPage />
           </RoleRoute>
         }
       />

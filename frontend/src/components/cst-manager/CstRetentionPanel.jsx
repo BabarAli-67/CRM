@@ -42,7 +42,11 @@ const defaultRetentionServicePill = () => 'SEO';
  * CST Client Detail — Retention tab:
  * Mark Retention Paid (+30 day auto advance) and history.
  */
-export default function CstRetentionPanel({ lead, onLeadUpdated }) {
+export default function CstRetentionPanel({
+  lead,
+  readOnly = false,
+  onLeadUpdated,
+}) {
   const { user } = useAuth();
   const retention = lead?.handover?.retention;
   const nextAt = resolveRetentionAt(lead);
@@ -152,6 +156,7 @@ export default function CstRetentionPanel({ lead, onLeadUpdated }) {
   return (
     <div className="space-y-4">
       {/* Mark Retention Paid */}
+      {!readOnly ? (
       <section className="rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.04] p-4 shadow-xl sm:p-5">
         <h3 className="font-display text-base font-semibold text-white">
           Mark Retention Paid
@@ -288,6 +293,7 @@ export default function CstRetentionPanel({ lead, onLeadUpdated }) {
           ) : null}
         </div>
       </section>
+      ) : null}
 
       {/* History table */}
       <section className="rounded-2xl border border-zinc-800/80 bg-[#111111] p-4 shadow-xl sm:p-5">

@@ -88,6 +88,8 @@ const formatPktFull = (value) => {
 export default function ClientDetailPage() {
   const { user } = useAuth();
   const isSa = user?.role === 'super_admin' || user?.role === 'admin';
+  /** Auditor (`admin`) is always view-only on this page. */
+  const readOnly = user?.role === 'admin';
   const detailTabs = useMemo(() => {
     if (!isSa) return BASE_DETAIL_TABS;
     return [
@@ -355,17 +357,23 @@ export default function ClientDetailPage() {
                 <ClientContextRecord
                   lead={lead}
                   formatPktFull={formatPktFull}
+                  readOnly={readOnly}
                   onLeadUpdated={syncLeadCaches}
                 />
               ) : null}
 
               {detailTab === 'upsell' ? (
-                <CstUpsellPanel lead={lead} onLeadUpdated={syncLeadCaches} />
+                <CstUpsellPanel
+                  lead={lead}
+                  readOnly={readOnly}
+                  onLeadUpdated={syncLeadCaches}
+                />
               ) : null}
 
               {detailTab === 'retention' ? (
                 <CstRetentionPanel
                   lead={lead}
+                  readOnly={readOnly}
                   onLeadUpdated={(updated) => {
                     syncLeadCaches(updated);
                     queryClient.invalidateQueries({
@@ -378,6 +386,7 @@ export default function ClientDetailPage() {
               {detailTab === 'comments' ? (
                 <CstClientComments
                   lead={lead}
+                  readOnly={readOnly}
                   onLeadUpdated={syncLeadCaches}
                 />
               ) : null}
@@ -392,6 +401,10 @@ export default function ClientDetailPage() {
                     Array.isArray(lead.handover?.monthlyReports)
                       ? lead.handover.monthlyReports
                       : []
+                  }
+                  actionsLocked={readOnly}
+                  lockedReason={
+                    readOnly ? 'Auditor view — read only' : undefined
                   }
                   onLeadUpdated={syncLeadCaches}
                 />
@@ -411,7 +424,9 @@ export default function ClientDetailPage() {
       <div className="min-h-screen bg-[#0A0A0A] text-white">
         <header className="border-b border-zinc-800 px-4 py-3 sm:px-6">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-            Super Admin · Client Detail
+            {readOnly
+              ? 'Auditor · Client Detail · View only'
+              : 'Super Admin · Client Detail'}
           </p>
         </header>
         <main className="px-4 py-6 sm:px-6">{body}</main>

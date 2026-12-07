@@ -4813,7 +4813,11 @@ export const reassignHandover = asyncHandler(async (req, res) => {
 
   if (nextStatus) {
     lead.handover.cstStatus = nextStatus;
-    if (['assigned', 'in_progress', 'completed'].includes(nextStatus)) {
+    if (
+      ['assigned', 'in_progress', 'ongoing_seo', 'completed'].includes(
+        nextStatus
+      )
+    ) {
       lead.handover.techStatus = nextStatus;
     } else if (
       nextStatus === 'pending_review' ||

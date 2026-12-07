@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Calendar } from 'lucide-react';
+import HorizontalScrollArea from './HorizontalScrollArea.component.jsx';
 import { getHistory } from '../services/attendance.service.js';
 import { formatLateDuration } from '../utils/formatLateDuration.util.js';
 
@@ -392,7 +393,7 @@ function HistoryTable({ isLoading, isError, error, records, emptyLabel }) {
   }
 
   return (
-    <div className="overflow-x-auto">
+    <HorizontalScrollArea>
       <table className="min-w-full text-left text-sm text-white">
         <thead className="border-b border-[#222222] text-xs uppercase tracking-wide text-[#A3A3A3]">
           <tr>
@@ -429,7 +430,7 @@ function HistoryTable({ isLoading, isError, error, records, emptyLabel }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </HorizontalScrollArea>
   );
 }
 

@@ -98,6 +98,10 @@ export const updateUserValidator = [
 ];
 
 export const shiftUpdateValidator = [
+  body('department')
+    .optional()
+    .isIn(['sales', 'tech'])
+    .withMessage("department must be 'sales' or 'tech'"),
   body('startTime')
     .optional()
     .matches(/^([01]\d|2[0-3]):([0-5]\d)$/)

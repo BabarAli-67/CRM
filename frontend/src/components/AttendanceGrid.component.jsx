@@ -1,19 +1,20 @@
 import { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { getAllUsers } from '../services/admin.service.js';
 import {
   exportGridUrl,
-  forceAbsent,
   getGrid,
 } from '../services/attendance.service.js';
-import { formatLateDuration } from '../utils/formatLateDuration.util.js';
+import AdminTableScroll from './admin/AdminTableScroll.jsx';
+import EmployeeAttendanceHistoryDrawer, {
+  isEarlyLeave,
+} from './admin/EmployeeAttendanceHistoryDrawer.jsx';
 import {
   ADMIN_BTN_GHOST,
   ADMIN_BTN_PRIMARY,
   ADMIN_CARD,
   ADMIN_INPUT,
   ADMIN_ROW,
-  ADMIN_TABLE_WRAP,
   ADMIN_THEAD,
   ROLE_PILL,
 } from './adminBrand.js';
@@ -27,76 +28,44 @@ const ROLE_LABELS = {
   tech_team: 'Tech Team Member',
 };
 
-const STATUS_OPTIONS = [
-  { value: '', label: 'All' },
-  { value: 'present', label: 'Present' },
-  { value: 'late', label: 'Late' },
-  { value: 'pending_approval', label: 'Pending approval' },
-  { value: 'absent', label: 'Absent' },
-  { value: 'auto_absent', label: 'Auto absent' },
-  { value: 'weekend_off', label: 'Weekend off' },
+/** Top-level department switcher: All / CST / Sales / Tech. */
+const DEPT_TABS = [
+  {
+    id: 'all',
+    label: 'All',
+    roles: DEPARTMENT_ROLES,
+  },
+  {
+    id: 'cst',
+    label: 'CST',
+    roles: ['cst_manager'],
+  },
+  {
+    id: 'sales',
+    label: 'Sales',
+    roles: ['sales_agent', 'closer'],
+  },
+  {
+    id: 'tech',
+    label: 'Tech',
+    roles: ['tech_team'],
+  },
 ];
 
-const STATUS_BADGE = {
-  present: 'bg-[#F25E26]/15 text-white ring-1 ring-[#F25E26]/40',
-  late: 'bg-white/5 text-white ring-1 ring-white/20',
-  pending_approval: 'bg-transparent text-[#F25E26] ring-1 ring-[#F25E26]/50',
-  absent: 'bg-white/5 text-[#A3A3A3] ring-1 ring-white/15',
-  auto_absent: 'bg-white/5 text-[#A3A3A3] ring-1 ring-white/15',
-  weekend_off: 'bg-white/5 text-[#A3A3A3] ring-1 ring-white/10',
+const DAY_BADGE = {
+  P: 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40',
+  L: 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-500/40',
+  A: 'bg-red-500/20 text-red-300 ring-1 ring-red-500/40',
+  E: 'bg-violet-500/20 text-violet-200 ring-1 ring-violet-500/40',
+  '-': 'bg-white/[0.04] text-zinc-500 ring-1 ring-white/10',
 };
 
-const STATUS_LABEL = {
-  present: 'Present',
-  late: 'Late',
-  pending_approval: 'Pending approval',
-  absent: 'Absent',
-  auto_absent: 'Auto absent',
-  weekend_off: 'Weekend off',
-};
-
-const formatWorkedDuration = (workedMinutes) => {
-  if (workedMinutes === null || workedMinutes === undefined) return '—';
-  const hours = Math.floor(workedMinutes / 60);
-  const minutes = workedMinutes % 60;
-  return `${hours}h ${minutes}m`;
-};
-
-const formatDateTime = (value) => {
-  if (!value) return '—';
-  return new Date(value).toLocaleString('en-PK', {
-    timeZone: 'Asia/Karachi',
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-};
-
-const StatusBadge = ({ status }) => {
-  const classes =
-    STATUS_BADGE[status] || 'bg-white/5 text-zinc-300 ring-1 ring-white/10';
-  const label = STATUS_LABEL[status] || status;
-
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${classes}`}
-    >
-      {label}
-    </span>
-  );
-};
-
-const lateByLabel = (row) => {
-  if (
-    row.lateMinutes == null ||
-    (row.status !== 'late' &&
-      row.status !== 'pending_approval' &&
-      row.approvalAction !== 'late')
-  ) {
-    return null;
-  }
-  return formatLateDuration(row.lateMinutes);
+const DAY_TITLE = {
+  P: 'Present',
+  L: 'Late',
+  A: 'Absent',
+  E: 'Early Leave',
+  '-': 'Weekend / Upcoming / No record',
 };
 
 const defaultDateRange = () => {
@@ -113,39 +82,126 @@ const defaultDateRange = () => {
   };
 };
 
+const pktTodayYmd = () =>
+  new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+
+const addDaysYmd = (ymd, deltaDays) => {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const utc = Date.UTC(y, m - 1, d) + deltaDays * 86_400_000;
+  const dt = new Date(utc);
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+};
+
+const enumerateDates = (from, to) => {
+  if (!from || !to) return [];
+  const start = from <= to ? from : to;
+  const end = from <= to ? to : from;
+  const dates = [];
+  let cursor = start;
+  for (let i = 0; i < 370 && cursor <= end; i += 1) {
+    dates.push(cursor);
+    cursor = addDaysYmd(cursor, 1);
+  }
+  return dates;
+};
+
+const formatDayHeader = (ymd) => {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
+    timeZone: 'UTC',
+    day: '2-digit',
+    month: 'short',
+  });
+};
+
+const countBucket = (row) => {
+  if (!row) return null;
+  if (row.status === 'present') return 'present';
+  if (row.status === 'late' || row.status === 'pending_approval') return 'late';
+  if (row.status === 'absent' || row.status === 'auto_absent') return 'absent';
+  return null;
+};
+
+const dayCodeForRecord = (row, dateYmd, todayYmd) => {
+  if (dateYmd > todayYmd) return '-';
+  if (!row) return '-';
+  if (row.status === 'weekend_off') return '-';
+  if (row.status === 'absent' || row.status === 'auto_absent') return 'A';
+  if (isEarlyLeave(row)) return 'E';
+  if (row.status === 'late' || row.status === 'pending_approval') return 'L';
+  if (row.status === 'present') return 'P';
+  return '-';
+};
+
+const DayBadge = ({ code }) => (
+  <span
+    title={DAY_TITLE[code] || code}
+    className={`inline-flex h-7 w-7 items-center justify-center rounded-md text-[11px] font-bold tabular-nums ${
+      DAY_BADGE[code] || DAY_BADGE['-']
+    }`}
+  >
+    {code}
+  </span>
+);
+
+/** Sticky cell chrome — matches table surface so day columns can drag underneath. */
+const stickyCell = (leftClass) =>
+  `sticky z-[2] ${leftClass} bg-[#131518] shadow-[4px_0_8px_-6px_rgba(0,0,0,0.65)] group-hover:bg-[#191b1f]`;
+
 export default function AttendanceGrid({ readOnly = false }) {
-  const queryClient = useQueryClient();
   const initialRange = defaultDateRange();
+  const [deptTab, setDeptTab] = useState('all');
   const [from, setFrom] = useState(initialRange.from);
   const [to, setTo] = useState(initialRange.to);
-  const [userId, setUserId] = useState('');
-  const [status, setStatus] = useState('');
-  const [forceTargetId, setForceTargetId] = useState(null);
-  const [forceReason, setForceReason] = useState('');
-  const [actionError, setActionError] = useState('');
+  const [historyEmployee, setHistoryEmployee] = useState(null);
+
+  const activeTab = useMemo(
+    () => DEPT_TABS.find((tab) => tab.id === deptTab) || DEPT_TABS[0],
+    [deptTab]
+  );
+
+  const rolesParam = useMemo(
+    () => (activeTab.id === 'all' ? '' : activeTab.roles.join(',')),
+    [activeTab]
+  );
+
+  const range = useMemo(() => {
+    if (!from || !to) return { from: '', to: '' };
+    return from <= to ? { from, to } : { from: to, to: from };
+  }, [from, to]);
+
+  const dateColumns = useMemo(
+    () => enumerateDates(range.from, range.to),
+    [range.from, range.to]
+  );
+
+  const todayYmd = pktTodayYmd();
 
   const filters = useMemo(() => {
     const next = {};
-    if (from) next.from = from;
-    if (to) next.to = to;
-    if (userId) next.userId = userId;
-    if (status) next.status = status;
+    if (range.from) next.from = range.from;
+    if (range.to) next.to = range.to;
+    if (rolesParam) next.roles = rolesParam;
     return next;
-  }, [from, to, userId, status]);
+  }, [range.from, range.to, rolesParam]);
 
   const { data: users = [] } = useQuery({
     queryKey: ['allUsers', 'department'],
     queryFn: () => getAllUsers({ status: 'approved' }),
   });
 
-  const departmentUsers = useMemo(
+  const scopedUsers = useMemo(
     () =>
       users
-        .filter((user) => DEPARTMENT_ROLES.includes(user.role))
+        .filter(
+          (user) =>
+            DEPARTMENT_ROLES.includes(user.role) &&
+            activeTab.roles.includes(user.role)
+        )
         .sort((a, b) =>
           String(a.fullName || '').localeCompare(String(b.fullName || ''))
         ),
-    [users]
+    [users, activeTab]
   );
 
   const {
@@ -154,227 +210,265 @@ export default function AttendanceGrid({ readOnly = false }) {
     isError,
     error,
   } = useQuery({
-    queryKey: ['attendanceGrid', filters],
+    queryKey: ['attendanceGrid', 'matrix', filters],
     queryFn: () => getGrid(filters),
+    enabled: Boolean(range.from && range.to),
   });
 
-  const forceAbsentMutation = useMutation({
-    mutationFn: ({ id, reason }) => forceAbsent(id, reason),
-    onSuccess: () => {
-      setActionError('');
-      setForceTargetId(null);
-      setForceReason('');
-      queryClient.invalidateQueries({ queryKey: ['attendanceGrid'] });
-      queryClient.invalidateQueries({ queryKey: ['lateRequests'] });
-    },
-    onError: (err) => {
-      setActionError(
-        err.response?.data?.message || 'Failed to mark employee absent.'
-      );
-    },
-  });
+  const matrixRows = useMemo(() => {
+    const byUserDate = new Map();
+    for (const row of records) {
+      const id = String(row.user?._id || row.user || '');
+      if (!id || !row.shiftDate) continue;
+      byUserDate.set(`${id}|${row.shiftDate}`, row);
+    }
+
+    return scopedUsers.map((user, index) => {
+      const id = String(user._id);
+      const counts = { present: 0, late: 0, absent: 0 };
+      const days = {};
+
+      for (const dateYmd of dateColumns) {
+        const row = byUserDate.get(`${id}|${dateYmd}`) || null;
+        const code = dayCodeForRecord(row, dateYmd, todayYmd);
+        days[dateYmd] = { code, record: row };
+        const bucket = countBucket(row);
+        if (bucket) counts[bucket] += 1;
+      }
+
+      return {
+        userId: id,
+        index: index + 1,
+        fullName: user.fullName || user.username || '—',
+        role: user.role,
+        roleLabel: ROLE_LABELS[user.role] || user.role,
+        ...counts,
+        days,
+      };
+    });
+  }, [scopedUsers, records, dateColumns, todayYmd]);
 
   return (
     <div
       data-readonly={readOnly ? 'true' : 'false'}
-      className={`${ADMIN_CARD} space-y-4`}
+      className="space-y-4"
     >
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-wrap gap-3">
-          <label className="flex flex-col gap-1 text-xs font-medium text-zinc-400">
-            From
-            <input
-              type="date"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-              className={ADMIN_INPUT}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-medium text-zinc-400">
-            To
-            <input
-              type="date"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-              className={ADMIN_INPUT}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-medium text-zinc-400">
-            Employee
-            <select
-              value={userId}
-              onChange={(e) => setUserId(e.target.value)}
-              className={`${ADMIN_INPUT} min-w-48`}
+      <div className={`${ADMIN_CARD} space-y-4`}>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h3 className="font-display text-base font-semibold text-white">
+              Department Attendance
+            </h3>
+            <p className="mt-1 text-sm text-zinc-500">
+              Day-by-day matrix for CST, Sales, and Tech
+              {readOnly ? ' · view only for Auditor' : ''}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 text-xs font-medium text-zinc-400">
+              From
+              <input
+                type="date"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+                className={ADMIN_INPUT}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium text-zinc-400">
+              To
+              <input
+                type="date"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+                className={ADMIN_INPUT}
+              />
+            </label>
+            <a
+              href={exportGridUrl(filters)}
+              download="attendance-export.csv"
+              className={ADMIN_BTN_PRIMARY}
             >
-              <option value="">All employees</option>
-              {departmentUsers.map((user) => (
-                <option key={user._id} value={user._id}>
-                  {user.fullName} ({ROLE_LABELS[user.role] || user.role})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-medium text-zinc-400">
-            Status
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              className={`${ADMIN_INPUT} min-w-40`}
-            >
-              {STATUS_OPTIONS.map((option) => (
-                <option key={option.value || 'all'} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              Export CSV
+            </a>
+          </div>
         </div>
 
-        <a href={exportGridUrl(filters)} download="attendance-export.csv" className={ADMIN_BTN_PRIMARY}>
-          Export CSV
-        </a>
+        <div
+          className="flex flex-wrap gap-2"
+          role="tablist"
+          aria-label="Attendance department filters"
+        >
+          {DEPT_TABS.map((tab) => {
+            const active = deptTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setDeptTab(tab.id)}
+                className={active ? ADMIN_BTN_PRIMARY : ADMIN_BTN_GHOST}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap gap-3 text-xs text-zinc-500">
+          <span className="inline-flex items-center gap-1.5">
+            <DayBadge code="P" /> Present
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <DayBadge code="L" /> Late
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <DayBadge code="A" /> Absent
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <DayBadge code="E" /> Early Leave
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <DayBadge code="-" /> Weekend / Upcoming
+          </span>
+        </div>
       </div>
 
-      {actionError ? (
-        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
-          {actionError}
-        </p>
-      ) : null}
+      <section className={`${ADMIN_CARD} space-y-3 !p-0 overflow-hidden`}>
+        <div className="space-y-1 px-6 pt-6">
+          <h3 className="font-display text-base font-semibold text-white">
+            {activeTab.label} · Attendance Matrix
+          </h3>
+          <p className="text-sm text-zinc-500">
+            Summary counts + every date from {range.from || '—'} to{' '}
+            {range.to || '—'}. Click an employee name for comment history.
+          </p>
+        </div>
 
-      {isLoading ? (
-        <p className="py-8 text-center text-sm text-zinc-400">Loading…</p>
-      ) : isError ? (
-        <p className="py-8 text-center text-sm text-red-400">
-          {error?.response?.data?.message || 'Failed to load attendance grid.'}
-        </p>
-      ) : records.length === 0 ? (
-        <p className="py-8 text-center text-sm text-zinc-400">
-          No attendance records match these filters.
-        </p>
-      ) : (
-        <div className={ADMIN_TABLE_WRAP}>
-          <table className="min-w-full text-left text-sm text-white">
-            <thead className={ADMIN_THEAD}>
-              <tr>
-                <th className="px-3 py-3 font-medium">Employee</th>
-                <th className="px-3 py-3 font-medium">Role</th>
-                <th className="px-3 py-3 font-medium">Shift Date</th>
-                <th className="px-3 py-3 font-medium">Check-In</th>
-                <th className="px-3 py-3 font-medium">Check-Out</th>
-                <th className="px-3 py-3 font-medium">Worked Duration</th>
-                <th className="px-3 py-3 font-medium">Status</th>
-                <th className="px-3 py-3 font-medium">Late By</th>
-                {!readOnly ? (
-                  <th className="px-3 py-3 font-medium">Actions</th>
-                ) : null}
-              </tr>
-            </thead>
-            <tbody>
-              {records.map((row) => {
-                const canForce = row.status !== 'weekend_off';
-                const prompting = forceTargetId === row._id;
-                const busy =
-                  forceAbsentMutation.isPending &&
-                  forceAbsentMutation.variables?.id === row._id;
-                const lateLabel = lateByLabel(row);
-
-                return (
-                  <tr key={row._id} className={`${ADMIN_ROW} align-top`}>
-                    <td className="px-3 py-3 whitespace-nowrap">
-                      {row.user?.fullName || '—'}
+        {isLoading ? (
+          <p className="px-6 py-10 text-center text-sm text-zinc-400">
+            Loading…
+          </p>
+        ) : isError ? (
+          <p className="px-6 py-10 text-center text-sm text-red-400">
+            {error?.response?.data?.message ||
+              'Failed to load attendance matrix.'}
+          </p>
+        ) : matrixRows.length === 0 ? (
+          <p className="px-6 py-10 text-center text-sm text-zinc-400">
+            No employees in this department.
+          </p>
+        ) : (
+          <AdminTableScroll className="rounded-none border-0 bg-transparent shadow-none">
+            <table className="min-w-full border-separate border-spacing-0 text-left text-sm text-white">
+              <thead className={ADMIN_THEAD}>
+                <tr>
+                  <th className={`${stickyCell('left-0')} w-10 px-3 py-3 font-medium`}>
+                    #
+                  </th>
+                  <th
+                    className={`${stickyCell('left-10')} min-w-[11rem] px-3 py-3 font-medium`}
+                  >
+                    Employee
+                  </th>
+                  <th
+                    className={`${stickyCell('left-[12.5rem]')} px-3 py-3 font-medium`}
+                  >
+                    <span className="inline-flex min-w-[2.75rem] items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-emerald-300">
+                      Present
+                    </span>
+                  </th>
+                  <th
+                    className={`${stickyCell('left-[16.75rem]')} px-3 py-3 font-medium`}
+                  >
+                    <span className="inline-flex min-w-[2.75rem] items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-amber-200">
+                      Late
+                    </span>
+                  </th>
+                  <th
+                    className={`${stickyCell('left-[21rem]')} px-3 py-3 font-medium`}
+                  >
+                    <span className="inline-flex min-w-[2.75rem] items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-red-300">
+                      Absent
+                    </span>
+                  </th>
+                  {dateColumns.map((ymd) => (
+                    <th
+                      key={ymd}
+                      className="whitespace-nowrap px-2 py-3 text-center font-medium"
+                    >
+                      {formatDayHeader(ymd)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {matrixRows.map((row) => (
+                  <tr key={row.userId} className={`${ADMIN_ROW} group`}>
+                    <td
+                      className={`${stickyCell('left-0')} w-10 px-3 py-3 tabular-nums text-zinc-500`}
+                    >
+                      {row.index}.
                     </td>
-                    <td className="px-3 py-3 whitespace-nowrap">
-                      <span className={ROLE_PILL}>
-                        {ROLE_LABELS[row.user?.role] || row.user?.role || '—'}
+                    <td
+                      className={`${stickyCell('left-10')} min-w-[11rem] px-3 py-3`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setHistoryEmployee({
+                            userId: row.userId,
+                            fullName: row.fullName,
+                            roleLabel: row.roleLabel,
+                          })
+                        }
+                        className="text-left font-medium text-[#FF4B26] underline-offset-2 transition hover:text-white hover:underline"
+                      >
+                        {row.fullName}
+                      </button>
+                      <div className="mt-1">
+                        <span className={ROLE_PILL}>{row.roleLabel}</span>
+                      </div>
+                    </td>
+                    <td className={`${stickyCell('left-[12.5rem]')} px-3 py-3`}>
+                      <span className="inline-flex min-w-[2.5rem] items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-sm font-semibold tabular-nums text-emerald-300">
+                        {row.present}
                       </span>
                     </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-zinc-300">
-                      {row.shiftDate}
+                    <td className={`${stickyCell('left-[16.75rem]')} px-3 py-3`}>
+                      <span className="inline-flex min-w-[2.5rem] items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-sm font-semibold tabular-nums text-amber-200">
+                        {row.late}
+                      </span>
                     </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-zinc-400">
-                      {formatDateTime(row.checkInTime)}
+                    <td className={`${stickyCell('left-[21rem]')} px-3 py-3`}>
+                      <span className="inline-flex min-w-[2.5rem] items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-sm font-semibold tabular-nums text-red-300">
+                        {row.absent}
+                      </span>
                     </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-zinc-400">
-                      {formatDateTime(row.checkOutTime)}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-zinc-300">
-                      {formatWorkedDuration(row.workedMinutes)}
-                    </td>
-                    <td className="px-3 py-3">
-                      <StatusBadge status={row.status} />
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap">
-                      {lateLabel ? (
-                        <span className="inline-flex rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-xs font-semibold text-white">
-                          {lateLabel}
-                        </span>
-                      ) : (
-                        <span className="text-[#A3A3A3]">—</span>
-                      )}
-                    </td>
-                    {!readOnly ? (
-                      <td className="px-3 py-3">
-                        {!canForce ? (
-                          <span className="text-xs text-zinc-500">—</span>
-                        ) : prompting ? (
-                          <div className="flex min-w-52 flex-col gap-2">
-                            <input
-                              type="text"
-                              value={forceReason}
-                              onChange={(e) => setForceReason(e.target.value)}
-                              placeholder="Reason (optional)"
-                              maxLength={300}
-                              className={ADMIN_INPUT}
-                            />
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  forceAbsentMutation.mutate({
-                                    id: row._id,
-                                    reason: forceReason.trim() || undefined,
-                                  })
-                                }
-                                className="rounded-xl bg-red-700 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-red-950/40 transition hover:brightness-110 disabled:opacity-60"
-                              >
-                                {busy ? 'Saving…' : 'Confirm Absent'}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => {
-                                  setForceTargetId(null);
-                                  setForceReason('');
-                                }}
-                                className={ADMIN_BTN_GHOST}
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActionError('');
-                              setForceTargetId(row._id);
-                              setForceReason('');
-                            }}
-                            className="rounded-xl border border-red-500/40 px-3 py-1.5 text-xs font-semibold text-red-300 transition hover:bg-red-500/10"
-                          >
-                            Force Absent
-                          </button>
-                        )}
+                    {dateColumns.map((ymd) => (
+                      <td key={ymd} className="px-2 py-3 text-center">
+                        <DayBadge code={row.days[ymd]?.code || '-'} />
                       </td>
-                    ) : null}
+                    ))}
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                ))}
+              </tbody>
+            </table>
+          </AdminTableScroll>
+        )}
+        <div className="h-4" />
+      </section>
+
+      {historyEmployee ? (
+        <EmployeeAttendanceHistoryDrawer
+          employee={historyEmployee}
+          from={range.from}
+          to={range.to}
+          readOnly={readOnly}
+          onClose={() => setHistoryEmployee(null)}
+        />
+      ) : null}
     </div>
   );
 }

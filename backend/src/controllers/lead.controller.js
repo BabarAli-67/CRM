@@ -993,6 +993,10 @@ export const getLeadById = asyncHandler(async (req, res) => {
       select: 'fullName username role',
     })
     .populate({
+      path: 'handover.retention.history.createdBy',
+      select: 'fullName username role',
+    })
+    .populate({
       path: 'sourceCallbackId',
       select: 'businessName personalPhone businessPhone callbackAt notes status',
     });
@@ -1027,10 +1031,13 @@ export const getLeadById = asyncHandler(async (req, res) => {
     req.user.role === 'cst_manager' ||
     req.user.role === 'tech_team' ||
     req.user.role === 'tech_head' ||
-    req.user.role === 'super_admin'
+    req.user.role === 'super_admin' ||
+    req.user.role === 'admin'
   ) {
     const viewerRole =
-      req.user.role === 'super_admin' ? 'tech_head' : req.user.role;
+      req.user.role === 'super_admin' || req.user.role === 'admin'
+        ? 'tech_head'
+        : req.user.role;
     const rawComments = Array.isArray(leadObj?.handover?.comments)
       ? leadObj.handover.comments
       : [];

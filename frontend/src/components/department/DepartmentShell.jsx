@@ -17,6 +17,8 @@ import { getMyClosedCount } from '../../services/stats.service.js';
 import { getShift } from '../../services/shift.service.js';
 import { currentPktMonth } from '../../utils/pktMonth.util.js';
 const ROLE_LABELS = {
+  super_admin: 'Super Admin',
+  admin: 'Admin Auditor',
   sales_agent: 'Sales Agent',
   closer: 'Closer',
   cst_manager: 'CST Manager',
@@ -259,13 +261,16 @@ function DepartmentKpiStrip({ role }) {
   const pulse = derivePulse(attendance, nowMs);
   const pulseClasses = PULSE_BADGE[pulse.key] || PULSE_BADGE.unknown;
 
-  // Tech Department uses a fixed 06:00 PM – 03:00 AM PKT window (independent of admin Shift settings).
-  const isTechShift = role === 'tech_team';
+  // Sales vs Tech department windows from Live Operations shift settings.
+  const isTechShift = role === 'tech_team' || role === 'tech_head';
+  const deptWindow = isTechShift
+    ? shiftData?.settings?.tech
+    : shiftData?.settings?.sales || shiftData?.settings;
   const startLabel = formatShiftClock(
-    isTechShift ? '18:00' : shiftData?.settings?.startTime || '19:00'
+    deptWindow?.startTime || (isTechShift ? '18:00' : '19:00')
   );
   const endLabel = formatShiftClock(
-    isTechShift ? '03:00' : shiftData?.settings?.endTime || '04:00'
+    deptWindow?.endTime || (isTechShift ? '03:00' : '04:00')
   );
 
   const monthlyMinutes = useMemo(() => {
@@ -449,6 +454,7 @@ export default function DepartmentShell({
               key={`${pathOf(item.to)}?${searchOf(item.to)}:${item.label}`}
               to={item.to}
               end={item.end ?? true}
+              aria-current={active ? 'page' : undefined}
               className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
                 active
                   ? 'bg-[#F25E26] text-white'

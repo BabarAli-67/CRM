@@ -6,13 +6,13 @@ import {
   rejectUser,
   resetUserPassword,
 } from '../services/admin.service.js';
+import AdminTableScroll from './admin/AdminTableScroll.jsx';
 import {
   ADMIN_BTN_GHOST,
   ADMIN_BTN_PRIMARY,
   ADMIN_CARD,
   ADMIN_INPUT,
   ADMIN_ROW,
-  ADMIN_TABLE_WRAP,
   ADMIN_THEAD,
 } from './adminBrand.js';
 
@@ -148,7 +148,7 @@ export default function UserAccessManagement({ readOnly = false }) {
           No pending requests
         </div>
       ) : (
-        <div className={ADMIN_TABLE_WRAP}>
+        <AdminTableScroll>
           <table className="min-w-full text-left text-sm">
             <thead className={ADMIN_THEAD}>
               <tr>
@@ -283,7 +283,7 @@ export default function UserAccessManagement({ readOnly = false }) {
               })}
             </tbody>
           </table>
-        </div>
+        </AdminTableScroll>
       )}
     </div>
   );

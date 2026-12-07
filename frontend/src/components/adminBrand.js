@@ -16,8 +16,9 @@ export const ADMIN_BTN_PRIMARY =
 export const ADMIN_BTN_GHOST =
   'inline-flex items-center justify-center rounded-xl border border-white/10 px-4 py-2 font-display text-sm font-semibold text-zinc-300 transition hover:border-[#FF4B26]/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-50';
 
+/** Visual chrome only — wrap with AdminTableScroll / HorizontalScrollArea for overflow. */
 export const ADMIN_TABLE_WRAP =
-  'overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#131518]/90 shadow-2xl backdrop-blur-md';
+  'rounded-2xl border border-white/[0.07] bg-[#131518]/90 shadow-2xl backdrop-blur-md';
 
 export const ADMIN_THEAD =
   'border-b border-white/[0.07] bg-white/[0.02] font-display text-xs uppercase tracking-wide text-zinc-400';

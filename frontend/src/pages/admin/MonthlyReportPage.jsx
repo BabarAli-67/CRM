@@ -1,18 +1,14 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Download } from 'lucide-react';
-import useAuth from '../../hooks/useAuth.hook.js';
+import { Download } from 'lucide-react';
 import { getMonthlyReport } from '../../services/report.service.js';
-import SessionIdentityBadge from '../../components/SessionIdentityBadge.component.jsx';
+import AdminShell from '../../components/admin/AdminShell.jsx';
+import AdminTableScroll from '../../components/admin/AdminTableScroll.jsx';
 import {
-  ADMIN_BTN_GHOST,
   ADMIN_BTN_PRIMARY,
-  ADMIN_CANVAS,
   ADMIN_CARD,
   ADMIN_INPUT,
   ADMIN_ROW,
-  ADMIN_TABLE_WRAP,
   ADMIN_THEAD,
 } from '../../components/adminBrand.js';
 
@@ -71,12 +67,9 @@ const YEAR_OPTIONS = (() => {
  * Month-end performance report for super_admin / admin (auditor read-only OK).
  */
 export default function MonthlyReportPage() {
-  const { user, logout } = useAuth();
   const initial = pktNow();
   const [month, setMonth] = useState(initial.month);
   const [year, setYear] = useState(initial.year);
-
-  const homePath = user?.role === 'admin' ? '/admin/monitor' : '/admin';
 
   const { data, isLoading, isError, error, isFetching } = useQuery({
     queryKey: ['monthlyReport', month, year],
@@ -145,38 +138,11 @@ export default function MonthlyReportPage() {
   };
 
   return (
-    <div className={ADMIN_CANVAS}>
-      <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-10">
-        <header
-          className={`${ADMIN_CARD} flex flex-wrap items-center justify-between gap-4`}
-        >
-          <div>
-            <Link
-              to={homePath}
-              className="mb-2 inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden />
-              Back
-            </Link>
-            <img
-              src="/logo.webp"
-              alt="Flash Tech"
-              className="h-8 w-auto max-w-[160px] object-contain object-left"
-            />
-            <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-              Month-End Report
-            </h1>
-            <p className="mt-1 text-sm text-zinc-400">
-              Agents · Closers · Tech · Asia/Karachi calendar month
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <SessionIdentityBadge user={user} />
-            <button type="button" onClick={logout} className={ADMIN_BTN_GHOST}>
-              Log out
-            </button>
-          </div>
-        </header>
+    <AdminShell title="Reports">
+      <div className="space-y-6">
+        <p className="text-sm text-zinc-400">
+          Agents · Closers · Tech · Asia/Karachi calendar month
+        </p>
 
         <div
           className={`${ADMIN_CARD} flex flex-wrap items-end justify-between gap-4`}
@@ -277,7 +243,7 @@ export default function MonthlyReportPage() {
           </div>
         )}
       </div>
-    </div>
+    </AdminShell>
   );
 }
 
@@ -295,7 +261,7 @@ function ReportTable({ title, columns, rows, empty }) {
   return (
     <section className="space-y-3">
       <h2 className="font-display text-lg font-semibold text-white">{title}</h2>
-      <div className={ADMIN_TABLE_WRAP}>
+      <AdminTableScroll>
         {rows.length === 0 ? (
           <p className="py-8 text-center text-sm text-zinc-500">{empty}</p>
         ) : (
@@ -328,7 +294,7 @@ function ReportTable({ title, columns, rows, empty }) {
             </tbody>
           </table>
         )}
-      </div>
+      </AdminTableScroll>
     </section>
   );
 }

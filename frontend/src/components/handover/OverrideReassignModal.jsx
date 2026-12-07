@@ -14,6 +14,13 @@ const CST_STATUSES = [
   { value: 'completed', label: 'Completed' },
 ];
 
+/** Tech department Dev / Test / Active → live milestone values. */
+export const TECH_ADMIN_STAGE_OPTIONS = [
+  { value: 'assigned', label: 'Dev (Pending / Development)' },
+  { value: 'in_progress', label: 'Test (In Progress / Review)' },
+  { value: 'ongoing_seo', label: 'Active (Ongoing SEO)' },
+];
+
 /**
  * Phase 3.4.3 override modal — super_admin only.
  * Requires overrideReason for audit; can change tech and/or cstStatus.
@@ -23,6 +30,8 @@ export default function OverrideReassignModal({
   lead,
   onClose,
   onSuccess,
+  statusOptions = CST_STATUSES,
+  statusFieldLabel = 'CST status',
 }) {
   const [techId, setTechId] = useState('');
   const [cstStatus, setCstStatus] = useState('');
@@ -42,10 +51,16 @@ export default function OverrideReassignModal({
       lead.handover?.assignedTechId ||
       '';
     setTechId(currentTech ? String(currentTech) : '');
-    setCstStatus(lead.handover?.cstStatus || 'pending_review');
+    const currentStatus = lead.handover?.cstStatus || '';
+    const allowed = statusOptions.map((s) => s.value);
+    setCstStatus(
+      allowed.includes(currentStatus)
+        ? currentStatus
+        : allowed[0] || 'pending_review'
+    );
     setOverrideReason('');
     setError('');
-  }, [open, lead]);
+  }, [open, lead, statusOptions]);
 
   const mutation = useMutation({
     mutationFn: ({ id, payload }) => reassignHandover(id, payload),
@@ -120,13 +135,13 @@ export default function OverrideReassignModal({
         </label>
 
         <label className="block space-y-1.5 text-sm text-zinc-300">
-          <span>CST status</span>
+          <span>{statusFieldLabel}</span>
           <select
             value={cstStatus}
             onChange={(e) => setCstStatus(e.target.value)}
             className={`${ADMIN_INPUT} w-full`}
           >
-            {CST_STATUSES.map((s) => (
+            {statusOptions.map((s) => (
               <option key={s.value} value={s.value}>
                 {s.label}
               </option>

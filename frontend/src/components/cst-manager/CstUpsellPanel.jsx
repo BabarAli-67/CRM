@@ -73,7 +73,7 @@ const emptyForm = (hasSavedCards) => ({
 /**
  * Client Detail → Upsell tab (financial summary + Add Upsell form + ledger).
  */
-export default function CstUpsellPanel({ lead, onLeadUpdated }) {
+export default function CstUpsellPanel({ lead, readOnly = false, onLeadUpdated }) {
   const savedCards = useMemo(
     () => getAggregatedSavedCards(lead),
     [lead]
@@ -277,6 +277,7 @@ export default function CstUpsellPanel({ lead, onLeadUpdated }) {
 
   return (
     <div className="space-y-4">
+      {!readOnly ? (
       <form
         onSubmit={handleSubmit}
         className="space-y-4 rounded-2xl border border-zinc-800/80 bg-[#111111] p-4 sm:p-5"
@@ -591,6 +592,7 @@ export default function CstUpsellPanel({ lead, onLeadUpdated }) {
           {mutation.isPending ? 'Saving…' : '+ Add Upsell'}
         </button>
       </form>
+      ) : null}
 
       <div className="rounded-2xl border border-zinc-800/80 bg-[#111111] p-4 sm:p-5">
         <h3 className="font-display text-base font-semibold text-white">
@@ -658,27 +660,33 @@ export default function CstUpsellPanel({ lead, onLeadUpdated }) {
                       </div>
                     </div>
                     {rowPending > 0 ? (
-                      <PendingEditor
-                        label="Upsell Pending"
-                        compact
-                        value={draft}
-                        placeholder="0"
-                        disabled={balanceMutation.isPending}
-                        onChange={(next) =>
-                          setRowPendingDrafts((prev) => ({
-                            ...prev,
-                            [row.entryId]: next,
-                          }))
-                        }
-                        onSave={() => saveRowPending(row.entryId, draft)}
-                        onMarkPaid={() => {
-                          setRowPendingDrafts((prev) => ({
-                            ...prev,
-                            [row.entryId]: '',
-                          }));
-                          saveRowPending(row.entryId, 0);
-                        }}
-                      />
+                      readOnly ? (
+                        <span className="inline-flex shrink-0 items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-200">
+                          Pending {formatMoneyAmount(rowPending)}
+                        </span>
+                      ) : (
+                        <PendingEditor
+                          label="Upsell Pending"
+                          compact
+                          value={draft}
+                          placeholder="0"
+                          disabled={balanceMutation.isPending}
+                          onChange={(next) =>
+                            setRowPendingDrafts((prev) => ({
+                              ...prev,
+                              [row.entryId]: next,
+                            }))
+                          }
+                          onSave={() => saveRowPending(row.entryId, draft)}
+                          onMarkPaid={() => {
+                            setRowPendingDrafts((prev) => ({
+                              ...prev,
+                              [row.entryId]: '',
+                            }));
+                            saveRowPending(row.entryId, 0);
+                          }}
+                        />
+                      )
                     ) : (
                       <span className="inline-flex shrink-0 items-center rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
                         Paid ✓

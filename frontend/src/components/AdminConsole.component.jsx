@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
   Clock3,
   LayoutDashboard,
-  LogOut,
-  PhoneCall,
   PieChart as PieChartIcon,
   Users,
   Workflow,
@@ -20,27 +18,48 @@ import {
 } from 'recharts';
 import AttendanceGrid from './AttendanceGrid.component.jsx';
 import LateRequestsQueue from './LateRequestsQueue.component.jsx';
-import SessionIdentityBadge from './SessionIdentityBadge.component.jsx';
 import UserAccessManagement from './UserAccessManagement.component.jsx';
 import UserRoster from './UserRoster.component.jsx';
-import useAuth from '../hooks/useAuth.hook.js';
 import useShiftClock from '../hooks/useShiftClock.hook.js';
 import { getAllUsers } from '../services/admin.service.js';
 import { getGrid } from '../services/attendance.service.js';
 import { getShift, updateShift } from '../services/shift.service.js';
 import {
-  ADMIN_BTN_GHOST,
   ADMIN_BTN_PRIMARY,
-  ADMIN_CANVAS,
   ADMIN_CARD,
   ADMIN_INPUT,
 } from './adminBrand.js';
 
-const TABS = [
-  { id: 'operations', label: 'Live Operations' },
-  { id: 'directory', label: 'User Directory' },
-  { id: 'logs', label: 'Attendance Logs' },
+const SHIFT_WINDOW_TABS = [
+  {
+    id: 'tech',
+    label: 'Tech',
+    title: 'Tech Shift Window',
+    subtitle: 'Applies to Tech Head and all Tech Team roles',
+    readOnlySubtitle: 'Tech Head · Tech Team',
+    defaults: {
+      startTime: '18:00',
+      endTime: '03:00',
+      weekendDays: [6, 0],
+    },
+    saveLabel: 'Save Tech Shift',
+  },
+  {
+    id: 'sales',
+    label: 'Sales',
+    title: 'Sales Shift Window',
+    subtitle: 'Applies to Sales Agents, Closers, and CST',
+    readOnlySubtitle: 'Sales Agents · Closers · CST',
+    defaults: {
+      startTime: '19:00',
+      endTime: '04:00',
+      weekendDays: [6, 0],
+    },
+    saveLabel: 'Save Sales Shift',
+  },
 ];
+
+const VALID_TABS = new Set(['operations', 'directory', 'logs']);
 
 const WEEKDAY_OPTIONS = [
   { value: 0, label: 'Sun' },
@@ -162,11 +181,60 @@ const formatCountdown = (ms) => {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 };
 
-function ShiftSettingsPanel() {
+function formatWeekendLabels(days) {
+  return (days || [])
+    .map((d) => WEEKDAY_OPTIONS.find((o) => o.value === d)?.label || d)
+    .join(', ');
+}
+
+function ShiftWindowReadOnly({ title, subtitle, window }) {
+  return (
+    <div className="space-y-3">
+      <div>
+        <h3 className="font-display text-base font-semibold text-white">
+          {title}
+        </h3>
+        <p className="mt-0.5 text-xs text-zinc-500">{subtitle}</p>
+      </div>
+      <div className="space-y-2 text-sm text-zinc-300">
+        <p>
+          Start:{' '}
+          <span className="font-medium text-white">
+            {window?.startTime || '—'}
+          </span>
+        </p>
+        <p>
+          End:{' '}
+          <span className="font-medium text-white">
+            {window?.endTime || '—'}
+          </span>
+        </p>
+        <p>
+          Weekends:{' '}
+          <span className="font-medium text-white">
+            {formatWeekendLabels(window?.weekendDays) || '—'}
+          </span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Editable department shift window (Sales or Tech).
+ * @param {{ department: 'sales'|'tech', title: string, subtitle: string, defaults: { startTime: string, endTime: string, weekendDays: number[] }, saveLabel: string }} props
+ */
+function ShiftSettingsPanel({
+  department,
+  title,
+  subtitle,
+  defaults,
+  saveLabel,
+}) {
   const queryClient = useQueryClient();
-  const [startTime, setStartTime] = useState('19:00');
-  const [endTime, setEndTime] = useState('04:00');
-  const [weekendDays, setWeekendDays] = useState([6, 0]);
+  const [startTime, setStartTime] = useState(defaults.startTime);
+  const [endTime, setEndTime] = useState(defaults.endTime);
+  const [weekendDays, setWeekendDays] = useState(defaults.weekendDays);
   const [formError, setFormError] = useState('');
   const [formSuccess, setFormSuccess] = useState('');
 
@@ -176,27 +244,32 @@ function ShiftSettingsPanel() {
   });
 
   useEffect(() => {
-    if (!data?.settings) return;
-    setStartTime(data.settings.startTime || '19:00');
-    setEndTime(data.settings.endTime || '04:00');
+    const win = data?.settings?.[department];
+    if (!win) return;
+    setStartTime(win.startTime || defaults.startTime);
+    setEndTime(win.endTime || defaults.endTime);
     setWeekendDays(
-      Array.isArray(data.settings.weekendDays)
-        ? [...data.settings.weekendDays]
-        : [6, 0]
+      Array.isArray(win.weekendDays)
+        ? [...win.weekendDays]
+        : [...defaults.weekendDays]
     );
-  }, [data]);
+    // defaults are stable per department panel instance
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, department]);
 
   const saveMutation = useMutation({
     mutationFn: (payload) => updateShift(payload),
     onSuccess: () => {
       setFormError('');
-      setFormSuccess('Shift settings saved.');
+      setFormSuccess(`${title} saved.`);
       queryClient.invalidateQueries({ queryKey: ['shiftSettings'] });
+      queryClient.invalidateQueries({ queryKey: ['todayAttendance'] });
+      queryClient.invalidateQueries({ queryKey: ['attendanceGrid'] });
     },
     onError: (err) => {
       setFormSuccess('');
       setFormError(
-        err.response?.data?.message || 'Failed to update shift settings.'
+        err.response?.data?.message || `Failed to update ${title}.`
       );
     },
   });
@@ -212,13 +285,21 @@ function ShiftSettingsPanel() {
       onSubmit={(e) => {
         e.preventDefault();
         saveMutation.mutate({
+          department,
           startTime: startTime.slice(0, 5),
           endTime: endTime.slice(0, 5),
           weekendDays,
         });
       }}
-      className={`${ADMIN_CARD} space-y-4`}
+      className="space-y-4"
     >
+      <div>
+        <h3 className="font-display text-base font-semibold text-white">
+          {title}
+        </h3>
+        <p className="mt-0.5 text-xs text-zinc-500">{subtitle}</p>
+      </div>
+
       {isLoading ? (
         <p className="text-sm text-zinc-400">Loading shift settings…</p>
       ) : (
@@ -285,11 +366,87 @@ function ShiftSettingsPanel() {
             disabled={saveMutation.isPending}
             className={ADMIN_BTN_PRIMARY}
           >
-            {saveMutation.isPending ? 'Saving…' : 'Save Shift Settings'}
+            {saveMutation.isPending ? 'Saving…' : saveLabel}
           </button>
         </>
       )}
     </form>
+  );
+}
+
+/**
+ * Single Shift Window Settings card with Tech / Sales pill tabs.
+ * Auditor can switch tabs in read-only mode (no save controls).
+ */
+function ShiftWindowSettingsCard({
+  readOnly = false,
+  salesWindow,
+  techWindow,
+}) {
+  const [activeTab, setActiveTab] = useState('tech');
+  const active =
+    SHIFT_WINDOW_TABS.find((tab) => tab.id === activeTab) ||
+    SHIFT_WINDOW_TABS[0];
+  const activeWindow = active.id === 'tech' ? techWindow : salesWindow;
+
+  return (
+    <div className={`${ADMIN_CARD} space-y-4`}>
+      <div>
+        <h2 className="font-display text-xl font-semibold text-white">
+          Shift Window Settings
+        </h2>
+        <p className="mt-1 text-sm text-zinc-400">
+          {readOnly
+            ? 'View-only for Auditor — switch Tech / Sales windows (Asia/Karachi)'
+            : 'Independent Tech & Sales shift windows (Asia/Karachi)'}
+        </p>
+      </div>
+
+      <div
+        className="flex flex-wrap gap-2 rounded-xl border border-white/[0.07] bg-black/20 p-1"
+        role="tablist"
+        aria-label="Shift window department"
+      >
+        {SHIFT_WINDOW_TABS.map((tab) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex-1 rounded-lg px-3 py-2 font-display text-sm font-semibold transition sm:flex-none sm:min-w-[6.5rem] ${
+                selected
+                  ? 'bg-gradient-to-r from-[#FF4B26] via-[#F23B18] to-[#C92000] text-white shadow-lg shadow-orange-950/30'
+                  : 'text-zinc-400 hover:bg-white/[0.04] hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div role="tabpanel" aria-label={active.label}>
+        {readOnly ? (
+          <ShiftWindowReadOnly
+            title={active.title}
+            subtitle={active.readOnlySubtitle}
+            window={activeWindow}
+          />
+        ) : (
+          <ShiftSettingsPanel
+            key={active.id}
+            department={active.id}
+            title={active.title}
+            subtitle={active.subtitle}
+            defaults={active.defaults}
+            saveLabel={active.saveLabel}
+          />
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -439,17 +596,15 @@ function KpiCard({ icon: Icon, label, value, hint, accent, iconTone }) {
 }
 
 /**
- * Shared Super Admin / Auditor console shell.
- * @param {{ readOnly?: boolean, title: string, subtitle: string }} props
+ * Shared Super Admin / Auditor console content.
+ * Chrome (sidebar / header / logout) lives in AdminShell.
+ * @param {{ readOnly?: boolean }} props
  */
-export default function AdminConsole({
-  readOnly = false,
-  title,
-  subtitle,
-}) {
-  const { user, logout } = useAuth();
+export default function AdminConsole({ readOnly = false }) {
+  const [searchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab') || 'operations';
+  const tab = VALID_TABS.has(rawTab) ? rawTab : 'operations';
   const { settings, now, loading: clockLoading } = useShiftClock();
-  const [tab, setTab] = useState('operations');
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -491,10 +646,15 @@ export default function AdminConsole({
     return { present, late, absent };
   }, [todayRecords]);
 
+  const salesWindow = settings?.sales || settings;
+  const techWindow = settings?.tech;
+
   const shiftPulse = useMemo(() => {
-    if (clockLoading || !settings?.startTime || !settings?.endTime) return null;
-    return deriveShiftPulse(now(), settings);
-  }, [clockLoading, settings, now, tick]);
+    if (clockLoading || !salesWindow?.startTime || !salesWindow?.endTime) {
+      return null;
+    }
+    return deriveShiftPulse(now(), salesWindow);
+  }, [clockLoading, salesWindow, now, tick]);
 
   const shiftIsActive = shiftPulse?.phase === 'active';
   const shiftCountdown = shiftPulse
@@ -508,64 +668,7 @@ export default function AdminConsole({
   const shiftLabel = shiftIsActive ? 'ACTIVE SHIFT PULSE' : 'UPCOMING SHIFT';
 
   return (
-    <div className={ADMIN_CANVAS}>
-      <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-10">
-        <header className={`${ADMIN_CARD} flex flex-wrap items-center justify-between gap-4`}>
-          <div>
-            <img
-              src="/logo.webp"
-              alt="Flash Tech"
-              className="h-8 w-auto max-w-[160px] object-contain object-left"
-            />
-            <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-              {title}
-            </h1>
-            <p className="mt-1 text-sm text-zinc-400">{subtitle}</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <Link to="/admin/callbacks" className={ADMIN_BTN_GHOST}>
-              <PhoneCall className="mr-2 h-4 w-4" aria-hidden />
-              Callbacks Monitor
-            </Link>
-            <Link to="/admin/pipeline" className={ADMIN_BTN_GHOST}>
-              <Workflow className="mr-2 h-4 w-4" aria-hidden />
-              Pipeline
-            </Link>
-            <Link to="/admin/reports/monthly" className={ADMIN_BTN_GHOST}>
-              <PieChartIcon className="mr-2 h-4 w-4" aria-hidden />
-              Reports
-            </Link>
-            <SessionIdentityBadge user={user} />
-            <button type="button" onClick={logout} className={ADMIN_BTN_GHOST}>
-              <LogOut className="mr-2 h-4 w-4" aria-hidden />
-              Log out
-            </button>
-          </div>
-        </header>
-
-        <nav
-          className="flex flex-wrap gap-2 rounded-2xl border border-white/[0.07] bg-[#131518]/60 p-1.5 backdrop-blur-md"
-          aria-label="Admin sections"
-        >
-          {TABS.map((item) => {
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`relative flex-1 rounded-xl px-4 py-2.5 font-display text-sm font-semibold transition sm:flex-none ${
-                  active
-                    ? 'bg-gradient-to-r from-[#FF4B26] via-[#F23B18] to-[#C92000] text-white shadow-lg shadow-orange-950/40'
-                    : 'text-zinc-400 hover:bg-white/[0.03] hover:text-white'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
-
+    <div className="space-y-6">
         {tab === 'operations' ? (
           <div className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -593,54 +696,17 @@ export default function AdminConsole({
                 icon={Workflow}
                 label="Operational Pipeline"
                 value="Live"
-                hint="Open Pipeline from the header"
+                hint="Open Pipeline from the sidebar"
               />
             </div>
 
             <div className="grid gap-6 lg:grid-cols-2">
               <AttendanceDonut records={todayRecords} />
-              <div className="space-y-4">
-                <div>
-                  <h2 className="font-display text-xl font-semibold text-white">
-                    Shift Window Settings
-                  </h2>
-                  <p className="mt-1 text-sm text-zinc-400">
-                    {readOnly
-                      ? 'View-only for Auditor — edits require Super Admin'
-                      : 'Organization-wide shift window (Asia/Karachi)'}
-                  </p>
-                </div>
-                {readOnly ? (
-                  <div className={`${ADMIN_CARD} space-y-3 text-sm text-zinc-300`}>
-                    <p>
-                      Start:{' '}
-                      <span className="font-medium text-white">
-                        {settings?.startTime || '—'}
-                      </span>
-                    </p>
-                    <p>
-                      End:{' '}
-                      <span className="font-medium text-white">
-                        {settings?.endTime || '—'}
-                      </span>
-                    </p>
-                    <p>
-                      Weekends:{' '}
-                      <span className="font-medium text-white">
-                        {(settings?.weekendDays || [])
-                          .map(
-                            (d) =>
-                              WEEKDAY_OPTIONS.find((o) => o.value === d)?.label ||
-                              d
-                          )
-                          .join(', ') || '—'}
-                      </span>
-                    </p>
-                  </div>
-                ) : (
-                  <ShiftSettingsPanel />
-                )}
-              </div>
+              <ShiftWindowSettingsCard
+                readOnly={readOnly}
+                salesWindow={salesWindow}
+                techWindow={techWindow}
+              />
             </div>
 
             <section className="space-y-4">
@@ -704,7 +770,6 @@ export default function AdminConsole({
             <AttendanceGrid readOnly={readOnly} />
           </section>
         ) : null}
-      </div>
     </div>
   );
 }

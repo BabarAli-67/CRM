@@ -14,6 +14,18 @@
 
 /* Subtle dark scrollbars (Firefox + WebKit) — used by messenger dropdown */
 @layer utilities {
+  /* Hidden scrollbar; overflow scroll still works (admin / table pans). */
+  .scrollbar-none {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
   .scrollbar-thin {
     scrollbar-width: thin;
   }

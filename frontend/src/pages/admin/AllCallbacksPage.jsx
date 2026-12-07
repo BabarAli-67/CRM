@@ -1,19 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
-import useAuth from '../../hooks/useAuth.hook.js';
 import { getAdminCallbacks } from '../../services/callback.service.js';
-import SessionIdentityBadge from '../../components/SessionIdentityBadge.component.jsx';
+import AdminShell from '../../components/admin/AdminShell.jsx';
+import AdminTableScroll from '../../components/admin/AdminTableScroll.jsx';
 import { formatUserRef } from '../../utils/formatUserRef.util.js';
 import {
   ADMIN_BTN_GHOST,
   ADMIN_BTN_PRIMARY,
-  ADMIN_CANVAS,
   ADMIN_CARD,
   ADMIN_INPUT,
   ADMIN_ROW,
-  ADMIN_TABLE_WRAP,
   ADMIN_THEAD,
 } from '../../components/adminBrand.js';
 
@@ -154,14 +150,11 @@ const BUCKET_LABEL = {
  * Super Admin / Auditor — Callbacks Audit & Monitoring.
  */
 export default function AllCallbacksPage() {
-  const { user, logout } = useAuth();
   const [statusFilter, setStatusFilter] = useState('all');
   const [userFilter, setUserFilter] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [datePreset, setDatePreset] = useState('today');
   const [nowTick, setNowTick] = useState(() => Date.now());
-
-  const homePath = user?.role === 'admin' ? '/admin/monitor' : '/admin';
 
   const {
     data: callbacks = [],
@@ -284,35 +277,11 @@ export default function AllCallbacksPage() {
   }, [callbacks, todayKey, nowTick]);
 
   return (
-    <div className={ADMIN_CANVAS}>
-      <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-10">
-        <header
-          className={`${ADMIN_CARD} flex flex-wrap items-center justify-between gap-4`}
-        >
-          <div>
-            <img
-              src="/logo.webp"
-              alt="Flash Tech"
-              className="h-8 w-auto max-w-[160px] object-contain object-left"
-            />
-            <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-              Callbacks Monitor
-            </h1>
-            <p className="mt-1 text-sm text-zinc-400">
-              Team adherence · missed calls · outcomes · Super Admin & Auditor
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <SessionIdentityBadge user={user} />
-            <Link to={homePath} className={ADMIN_BTN_GHOST}>
-              <ArrowLeft className="mr-2 h-4 w-4" aria-hidden />
-              Back
-            </Link>
-            <button type="button" onClick={logout} className={ADMIN_BTN_GHOST}>
-              Log out
-            </button>
-          </div>
-        </header>
+    <AdminShell title="Callbacks Monitor">
+      <div className="space-y-6">
+        <p className="text-sm text-zinc-400">
+          Team adherence · missed calls · outcomes · Super Admin & Auditor
+        </p>
 
         <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard
@@ -423,7 +392,7 @@ export default function AllCallbacksPage() {
           </p>
         </section>
 
-        <section className={ADMIN_TABLE_WRAP}>
+        <AdminTableScroll>
           {isLoading ? (
             <p className="p-8 text-center text-sm text-zinc-400">Loading…</p>
           ) : isError ? (
@@ -495,9 +464,9 @@ export default function AllCallbacksPage() {
               </tbody>
             </table>
           )}
-        </section>
+        </AdminTableScroll>
       </div>
-    </div>
+    </AdminShell>
   );
 }
 

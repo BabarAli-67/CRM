@@ -141,6 +141,7 @@ function Field({ label, children }) {
 export default function ClientContextRecord({
   lead,
   formatPktFull,
+  readOnly = false,
   onLeadUpdated,
 }) {
   const payment = lead?.payment || {};
@@ -262,8 +263,10 @@ export default function ClientContextRecord({
           Client Context
         </h2>
         <p className="mt-1 text-sm text-zinc-500">
-          Sales Agent and Closer identity fields stay locked. Social Links and
-          Document Sign are editable for CST.
+          Sales Agent and Closer identity fields stay locked
+          {readOnly
+            ? '. Auditor view — Social Links and Document Sign are read-only.'
+            : '. Social Links and Document Sign are editable for CST.'}
         </p>
       </div>
 
@@ -316,31 +319,39 @@ export default function ClientContextRecord({
           </Field>
           <div className="md:col-span-2 lg:col-span-3">
             <p className={labelClass}>Social Links</p>
-            <textarea
-              value={socialLinksDraft}
-              onChange={(e) => setSocialLinksDraft(e.target.value)}
-              rows={3}
-              placeholder="Facebook, Instagram, LinkedIn, TikTok, YouTube — one per line or comma-separated"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950/60 px-3 py-2 text-sm text-white outline-none transition focus:border-[#F25E26]/50 focus:ring-2 focus:ring-[#F25E26]/20"
-            />
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={socialMutation.isPending}
-                onClick={() => socialMutation.mutate()}
-                className="rounded-lg bg-[#F25E26] px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
-              >
-                {socialMutation.isPending ? 'Saving…' : 'Save Social Links'}
-              </button>
-              {socialMsg ? (
-                <span className="text-xs text-emerald-300">{socialMsg}</span>
-              ) : null}
-              {socialErr ? (
-                <span className="text-xs text-red-400" role="alert">
-                  {socialErr}
-                </span>
-              ) : null}
-            </div>
+            {readOnly ? (
+              <p className={valueClass}>
+                {displayOrDash(lead?.socialLinks)}
+              </p>
+            ) : (
+              <>
+                <textarea
+                  value={socialLinksDraft}
+                  onChange={(e) => setSocialLinksDraft(e.target.value)}
+                  rows={3}
+                  placeholder="Facebook, Instagram, LinkedIn, TikTok, YouTube — one per line or comma-separated"
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950/60 px-3 py-2 text-sm text-white outline-none transition focus:border-[#F25E26]/50 focus:ring-2 focus:ring-[#F25E26]/20"
+                />
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={socialMutation.isPending}
+                    onClick={() => socialMutation.mutate()}
+                    className="rounded-lg bg-[#F25E26] px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
+                  >
+                    {socialMutation.isPending ? 'Saving…' : 'Save Social Links'}
+                  </button>
+                  {socialMsg ? (
+                    <span className="text-xs text-emerald-300">{socialMsg}</span>
+                  ) : null}
+                  {socialErr ? (
+                    <span className="text-xs text-red-400" role="alert">
+                      {socialErr}
+                    </span>
+                  ) : null}
+                </div>
+              </>
+            )}
           </div>
           <Field label="Service Areas">
             {displayOrDash(lead?.serviceAreas)}
@@ -395,97 +406,118 @@ export default function ClientContextRecord({
           </Field>
           <div className="md:col-span-2 lg:col-span-3">
             <p className={labelClass}>Document Sign</p>
-            <div className="rounded-xl border border-[#F25E26]/30 bg-[#F25E26]/5 p-3 space-y-3">
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Document Sign">
-                {[
-                  { v: true, label: 'Yes' },
-                  { v: false, label: 'No' },
-                ].map((opt) => {
-                  const active = signYes === opt.v;
-                  return (
-                    <button
-                      key={String(opt.v)}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => {
-                        setSignYes(opt.v);
+            {readOnly ? (
+              <div className="rounded-xl border border-white/[0.08] bg-black/20 px-3 py-2.5 text-sm text-zinc-200">
+                <p>{docSigned ? 'Signed' : 'Not signed'}</p>
+                {signedDoc?.originalName || signedDoc?.storedFilename ? (
+                  <button
+                    type="button"
+                    onClick={openSignedDocument}
+                    className="mt-2 rounded-lg border border-zinc-700 px-2.5 py-1 text-xs font-semibold text-[#F25E26] hover:bg-[#F25E26]/10"
+                  >
+                    View / Download
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-[#F25E26]/30 bg-[#F25E26]/5 p-3 space-y-3">
+                <div
+                  className="flex flex-wrap gap-2"
+                  role="radiogroup"
+                  aria-label="Document Sign"
+                >
+                  {[
+                    { v: true, label: 'Yes' },
+                    { v: false, label: 'No' },
+                  ].map((opt) => {
+                    const active = signYes === opt.v;
+                    return (
+                      <button
+                        key={String(opt.v)}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => {
+                          setSignYes(opt.v);
+                          setDocError('');
+                          setDocMessage('');
+                          if (!opt.v) setFile(null);
+                        }}
+                        className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                          active
+                            ? 'bg-[#F25E26] text-white'
+                            : 'border border-zinc-700 text-zinc-300 hover:bg-zinc-800'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {signYes ? (
+                  <div className="space-y-2">
+                    <input
+                      type="file"
+                      accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,application/pdf,image/*,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                      onChange={(e) => {
+                        setFile(e.target.files?.[0] || null);
                         setDocError('');
                         setDocMessage('');
-                        if (!opt.v) setFile(null);
                       }}
-                      className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
-                        active
-                          ? 'bg-[#F25E26] text-white'
-                          : 'border border-zinc-700 text-zinc-300 hover:bg-zinc-800'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
+                      className="block w-full text-sm text-zinc-400 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-800 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white"
+                    />
+                    {file ? (
+                      <p className="text-xs text-zinc-400">
+                        Selected: {file.name}
+                      </p>
+                    ) : signedDoc?.originalName ||
+                      signedDoc?.storedFilename ? (
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-300">
+                        <span>
+                          On file:{' '}
+                          {signedDoc.originalName || signedDoc.storedFilename}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={openSignedDocument}
+                          className="rounded-lg border border-zinc-700 px-2.5 py-1 font-semibold text-[#F25E26] hover:bg-[#F25E26]/10"
+                        >
+                          View / Download
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-amber-400">
+                        Upload a signed .pdf, .docx, .jpg, or .png.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-zinc-500">
+                    Marking No clears the signed document on save.
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={!canSaveSign}
+                  onClick={() => docMutation.mutate()}
+                  className="rounded-xl bg-[#F25E26] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#ff6a36] disabled:opacity-60"
+                >
+                  {docMutation.isPending ? 'Saving…' : 'Save Document Sign'}
+                </button>
+                {docError ? (
+                  <p className="text-sm text-red-400" role="alert">
+                    {docError}
+                  </p>
+                ) : null}
+                {docMessage ? (
+                  <p className="text-sm text-emerald-400" role="status">
+                    {docMessage}
+                  </p>
+                ) : null}
               </div>
-
-              {signYes ? (
-                <div className="space-y-2">
-                  <input
-                    type="file"
-                    accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,application/pdf,image/*,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                    onChange={(e) => {
-                      setFile(e.target.files?.[0] || null);
-                      setDocError('');
-                      setDocMessage('');
-                    }}
-                    className="block w-full text-sm text-zinc-400 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-800 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white"
-                  />
-                  {file ? (
-                    <p className="text-xs text-zinc-400">
-                      Selected: {file.name}
-                    </p>
-                  ) : signedDoc?.originalName || signedDoc?.storedFilename ? (
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-300">
-                      <span>
-                        On file: {signedDoc.originalName || signedDoc.storedFilename}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={openSignedDocument}
-                        className="rounded-lg border border-zinc-700 px-2.5 py-1 font-semibold text-[#F25E26] hover:bg-[#F25E26]/10"
-                      >
-                        View / Download
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-amber-400">
-                      Upload a signed .pdf, .docx, .jpg, or .png.
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <p className="text-xs text-zinc-500">
-                  Marking No clears the signed document on save.
-                </p>
-              )}
-
-              <button
-                type="button"
-                disabled={!canSaveSign}
-                onClick={() => docMutation.mutate()}
-                className="rounded-xl bg-[#F25E26] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#ff6a36] disabled:opacity-60"
-              >
-                {docMutation.isPending ? 'Saving…' : 'Save Document Sign'}
-              </button>
-              {docError ? (
-                <p className="text-sm text-red-400" role="alert">
-                  {docError}
-                </p>
-              ) : null}
-              {docMessage ? (
-                <p className="text-sm text-emerald-400" role="status">
-                  {docMessage}
-                </p>
-              ) : null}
-            </div>
+            )}
           </div>
           <Field label="Created By Agent">{displayOrDash(agentName)}</Field>
           <Field label="Closed By Closer">{displayOrDash(closerName)}</Field>

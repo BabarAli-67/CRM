@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 
+/** Real controls — table rows / role=button cells still allow drag pan. */
 const INTERACTIVE_SELECTOR =
-  'a, button, input, select, textarea, label, [role="button"], [contenteditable="true"]';
+  'a, button, input, select, textarea, label, [contenteditable="true"]';
 
 const DRAG_THRESHOLD_PX = 6;
 
 /**
- * Overflow-x container with wheel→horizontal scroll, click-drag pan,
- * and dark thin scrollbar. Skips drag start on interactive controls so
- * buttons / links / email text selection still work.
+ * Overflow-x container with hidden scrollbar, wheel→horizontal scroll,
+ * and click-drag pan. Clicks on links/buttons/rows still fire when the
+ * pointer does not travel past the drag threshold.
  */
 export default function HorizontalScrollArea({
   children,
@@ -22,6 +23,7 @@ export default function HorizontalScrollArea({
     dragging: false,
     armed: false,
   });
+  const suppressClickRef = useRef(false);
   const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
@@ -30,9 +32,9 @@ export default function HorizontalScrollArea({
 
     const onWheel = (e) => {
       if (el.scrollWidth <= el.clientWidth) return;
-      // Convert vertical wheel into horizontal pan when the table overflows.
       if (e.deltaY === 0 && e.deltaX === 0) return;
-      const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      const delta =
+        Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
       el.scrollLeft += delta;
       e.preventDefault();
     };
@@ -52,6 +54,9 @@ export default function HorizontalScrollArea({
       } catch {
         /* already released */
       }
+    }
+    if (state.dragging) {
+      suppressClickRef.current = true;
     }
     state.pointerId = null;
     state.armed = false;
@@ -83,14 +88,12 @@ export default function HorizontalScrollArea({
     const dx = e.clientX - state.startX;
     if (!state.dragging) {
       if (Math.abs(dx) < DRAG_THRESHOLD_PX) return;
-      // If the user is already selecting text (e.g. copying an email), abort pan.
       const sel = window.getSelection?.();
       if (sel && sel.type === 'Range' && String(sel).length > 0) {
         state.armed = false;
         state.pointerId = null;
         return;
       }
-      // Past threshold — take over as a pan.
       state.dragging = true;
       setIsDragging(true);
       try {
@@ -105,10 +108,17 @@ export default function HorizontalScrollArea({
     e.preventDefault();
   };
 
+  const onClickCapture = (e) => {
+    if (!suppressClickRef.current) return;
+    suppressClickRef.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
   return (
     <div
       ref={ref}
-      className={`overflow-x-auto scrollbar-thin scrollbar-thumb-zinc-800 scrollbar-track-transparent ${
+      className={`overflow-x-auto scrollbar-none touch-pan-x ${
         isDragging ? 'cursor-grabbing select-none' : 'cursor-grab'
       } ${className}`.trim()}
       onPointerDown={onPointerDown}
@@ -116,6 +126,7 @@ export default function HorizontalScrollArea({
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
       onLostPointerCapture={endDrag}
+      onClickCapture={onClickCapture}
     >
       {children}
     </div>

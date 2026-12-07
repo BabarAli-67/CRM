@@ -11,6 +11,7 @@ import {
   getCheckInClosesAt,
   isTechAttendanceRole,
   resolveShiftSettingsForRole,
+  formatShiftClockLabel,
 } from '../utils/shiftTime.util.js';
 import { ApiError } from '../utils/apiError.util.js';
 
@@ -121,15 +122,19 @@ export const checkIn = async (userId, roleHint) => {
   const checkInClosesAt = getCheckInClosesAt(record.shiftStartAt, role);
 
   if (now < checkInOpensAt) {
+    const settings = resolveShiftSettingsForRole(
+      role,
+      await getOrCreateShiftSettings()
+    );
     throw new ApiError(
       400,
       isTechAttendanceRole(role)
-        ? 'Check-in window is not open yet. Tech check-in opens at shift start (06:00 PM PKT).'
+        ? `Check-in window is not open yet. Tech check-in opens at shift start (${formatShiftClockLabel(settings.startTime)} PKT).`
         : 'Check-in window is not open yet. Check-in opens 20 minutes before shift start.'
     );
   }
 
-  // Inclusive close: Present through checkInClosesAt (Tech: 06:10 PM PKT).
+  // Inclusive close: Present through checkInClosesAt.
   if (now > checkInClosesAt) {
     throw new ApiError(
       403,
@@ -169,10 +174,14 @@ export const submitLateRequest = async (userId, reason, roleHint) => {
   const checkInClosesAt = getCheckInClosesAt(record.shiftStartAt, role);
 
   if (now < checkInOpensAt) {
+    const settings = resolveShiftSettingsForRole(
+      role,
+      await getOrCreateShiftSettings()
+    );
     throw new ApiError(
       400,
       isTechAttendanceRole(role)
-        ? 'Check-in window is not open yet. Tech check-in opens at shift start (06:00 PM PKT).'
+        ? `Check-in window is not open yet. Tech check-in opens at shift start (${formatShiftClockLabel(settings.startTime)} PKT).`
         : 'Check-in window is not open yet. Check-in opens 20 minutes before shift start.'
     );
   }
@@ -349,7 +358,13 @@ export const getMyHistory = async (userId, { month, from, to } = {}) => {
   return query;
 };
 
-export const getAttendanceGrid = async ({ from, to, userId, status } = {}) => {
+export const getAttendanceGrid = async ({
+  from,
+  to,
+  userId,
+  status,
+  roles,
+} = {}) => {
   const filter = {};
 
   if (from && to) {
@@ -362,6 +377,25 @@ export const getAttendanceGrid = async ({ from, to, userId, status } = {}) => {
 
   if (status) {
     filter.status = status;
+  }
+
+  const roleList = Array.isArray(roles)
+    ? roles.map((r) => String(r || '').trim()).filter(Boolean)
+    : String(roles || '')
+        .split(',')
+        .map((r) => r.trim())
+        .filter(Boolean);
+
+  if (roleList.length) {
+    const roleUsers = await User.find({ role: { $in: roleList } }).select('_id');
+    const roleUserIds = roleUsers.map((u) => u._id);
+    if (!roleUserIds.length) return [];
+    if (userId) {
+      const allowed = roleUserIds.some((id) => String(id) === String(userId));
+      if (!allowed) return [];
+    } else {
+      filter.user = { $in: roleUserIds };
+    }
   }
 
   return Attendance.find(filter)

@@ -98,8 +98,8 @@ export const getLateQueue = asyncHandler(async (req, res) => {
 });
 
 export const getGrid = asyncHandler(async (req, res) => {
-  const { from, to, userId, status } = req.query;
-  const records = await getAttendanceGrid({ from, to, userId, status });
+  const { from, to, userId, status, roles } = req.query;
+  const records = await getAttendanceGrid({ from, to, userId, status, roles });
 
   res
     .status(200)
@@ -107,8 +107,8 @@ export const getGrid = asyncHandler(async (req, res) => {
 });
 
 export const exportGrid = asyncHandler(async (req, res) => {
-  const { from, to, userId, status } = req.query;
-  const records = await getAttendanceGrid({ from, to, userId, status });
+  const { from, to, userId, status, roles } = req.query;
+  const records = await getAttendanceGrid({ from, to, userId, status, roles });
 
   const rows = records.map((record) => ({
     employeeName: record.user?.fullName ?? '',

@@ -56,7 +56,11 @@ const formatPkt = (value) => {
  * Shared client comment thread (CST Manager ↔ Tech Team).
  * Marks comments as read for the current user while this panel is open.
  */
-export default function CstClientComments({ lead, onLeadUpdated }) {
+export default function CstClientComments({
+  lead,
+  readOnly = false,
+  onLeadUpdated,
+}) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const textareaRef = useRef(null);
@@ -272,11 +276,11 @@ export default function CstClientComments({ lead, onLeadUpdated }) {
   };
 
   const canDeleteAttachment = () =>
-    user?.role === 'cst_manager' ||
-    user?.role === 'tech_head' ||
-    user?.role === 'tech_team' ||
-    user?.role === 'super_admin' ||
-    user?.role === 'admin';
+    !readOnly &&
+    (user?.role === 'cst_manager' ||
+      user?.role === 'tech_head' ||
+      user?.role === 'tech_team' ||
+      user?.role === 'super_admin');
 
   const deleteAttachmentMutation = useMutation({
     mutationFn: ({ commentId, filename }) =>
@@ -300,114 +304,120 @@ export default function CstClientComments({ lead, onLeadUpdated }) {
           Comments
         </h2>
         <p className="mt-1 text-sm text-zinc-500">
-          {isCstAuthor
-            ? 'Live project thread for everyone linked to this client. You can only @mention Tech Head.'
-            : isTechHead
-              ? 'Live project thread — CST and all assigned Tech Team see new comments. @mention CST or any Tech Team member.'
-              : 'Live project thread for everyone linked to this client. You can only @mention Tech Head.'}
+          {readOnly
+            ? 'Unified project thread · Auditor view only.'
+            : isCstAuthor
+              ? 'Live project thread for everyone linked to this client. You can only @mention Tech Head.'
+              : isTechHead
+                ? 'Live project thread — CST and all assigned Tech Team see new comments. @mention CST or any Tech Team member.'
+                : 'Live project thread for everyone linked to this client. You can only @mention Tech Head.'}
         </p>
 
-        <div className="relative mt-4">
-          <textarea
-            ref={textareaRef}
-            rows={4}
-            value={body}
-            onChange={(e) => onBodyChange(e.target.value)}
-            placeholder={
-              isCstAuthor
-                ? 'Write a comment… use @ to mention Tech Head'
-                : isTechHead
-                  ? 'Write a comment… use @ to mention CST or Tech Team'
-                  : 'Write a comment… use @ to mention Tech Head'
-            }
-            className={`${fieldClass} resize-y`}
-          />
-          {showMentions && filteredMentions.length > 0 ? (
-            <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-48 overflow-y-auto rounded-xl border border-zinc-700 bg-[#0A0A0A] shadow-xl">
-              {filteredMentions.map((u) => (
-                <li key={u._id}>
-                  <button
-                    type="button"
-                    onClick={() => insertMention(u)}
-                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-white hover:bg-[#F25E26]/15"
-                  >
-                    <span>
-                      {u.fullName || u.username}
-                      <span className="ml-2 text-xs text-zinc-500">
-                        @{u.username}
-                        {u.jd ? ` · ${u.jd}` : ''}
-                      </span>
-                    </span>
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#F25E26]">
-                      {u.jd && u.role === 'tech_team'
-                        ? u.jd
-                        : roleLabel(u.role)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+        {!readOnly ? (
+          <>
+            <div className="relative mt-4">
+              <textarea
+                ref={textareaRef}
+                rows={4}
+                value={body}
+                onChange={(e) => onBodyChange(e.target.value)}
+                placeholder={
+                  isCstAuthor
+                    ? 'Write a comment… use @ to mention Tech Head'
+                    : isTechHead
+                      ? 'Write a comment… use @ to mention CST or Tech Team'
+                      : 'Write a comment… use @ to mention Tech Head'
+                }
+                className={`${fieldClass} resize-y`}
+              />
+              {showMentions && filteredMentions.length > 0 ? (
+                <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-48 overflow-y-auto rounded-xl border border-zinc-700 bg-[#0A0A0A] shadow-xl">
+                  {filteredMentions.map((u) => (
+                    <li key={u._id}>
+                      <button
+                        type="button"
+                        onClick={() => insertMention(u)}
+                        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-white hover:bg-[#F25E26]/15"
+                      >
+                        <span>
+                          {u.fullName || u.username}
+                          <span className="ml-2 text-xs text-zinc-500">
+                            @{u.username}
+                            {u.jd ? ` · ${u.jd}` : ''}
+                          </span>
+                        </span>
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-[#F25E26]">
+                          {u.jd && u.role === 'tech_team'
+                            ? u.jd
+                            : roleLabel(u.role)}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
 
-        {mentionIds.length > 0 ? (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {mentionIds.map((id) => {
-              const u = mentionable.find((x) => String(x._id) === String(id));
-              return (
-                <span
-                  key={id}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#F25E26]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#F25E26] ring-1 ring-[#F25E26]/35"
-                >
-                  @{u?.username || u?.fullName || id}
-                  <button
-                    type="button"
-                    aria-label="Remove mention"
-                    onClick={() =>
-                      setMentionIds((prev) => prev.filter((x) => x !== id))
-                    }
-                    className="ml-0.5 text-zinc-400 hover:text-white"
-                  >
-                    ×
-                  </button>
+            {mentionIds.length > 0 ? (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {mentionIds.map((id) => {
+                  const u = mentionable.find((x) => String(x._id) === String(id));
+                  return (
+                    <span
+                      key={id}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#F25E26]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#F25E26] ring-1 ring-[#F25E26]/35"
+                    >
+                      @{u?.username || u?.fullName || id}
+                      <button
+                        type="button"
+                        aria-label="Remove mention"
+                        onClick={() =>
+                          setMentionIds((prev) => prev.filter((x) => x !== id))
+                        }
+                        className="ml-0.5 text-zinc-400 hover:text-white"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <input
+                type="file"
+                multiple
+                accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.mov,.avi,.mkv,application/pdf,image/*,video/*,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                onChange={(e) => setFiles(Array.from(e.target.files || []))}
+                className="text-sm text-zinc-400 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-800 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white"
+              />
+              {files.length > 0 ? (
+                <span className="text-xs text-zinc-500">
+                  {files.length} file{files.length === 1 ? '' : 's'} selected
                 </span>
-              );
-            })}
-          </div>
-        ) : null}
+              ) : null}
+              <button
+                type="button"
+                disabled={mutation.isPending || !body.trim()}
+                onClick={() => mutation.mutate()}
+                className="ml-auto rounded-xl bg-[#F25E26] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#ff6a36] disabled:opacity-60"
+              >
+                {mutation.isPending ? 'Posting…' : 'Post Comment'}
+              </button>
+            </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <input
-            type="file"
-            multiple
-            accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.mov,.avi,.mkv,application/pdf,image/*,video/*,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            onChange={(e) => setFiles(Array.from(e.target.files || []))}
-            className="text-sm text-zinc-400 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-800 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white"
-          />
-          {files.length > 0 ? (
-            <span className="text-xs text-zinc-500">
-              {files.length} file{files.length === 1 ? '' : 's'} selected
-            </span>
-          ) : null}
-          <button
-            type="button"
-            disabled={mutation.isPending || !body.trim()}
-            onClick={() => mutation.mutate()}
-            className="ml-auto rounded-xl bg-[#F25E26] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#ff6a36] disabled:opacity-60"
-          >
-            {mutation.isPending ? 'Posting…' : 'Post Comment'}
-          </button>
-        </div>
-
-        {error ? (
-          <p className="mt-2 text-sm text-red-400" role="alert">
-            {error}
-          </p>
-        ) : null}
-        {message ? (
-          <p className="mt-2 text-sm text-emerald-400" role="status">
-            {message}
-          </p>
+            {error ? (
+              <p className="mt-2 text-sm text-red-400" role="alert">
+                {error}
+              </p>
+            ) : null}
+            {message ? (
+              <p className="mt-2 text-sm text-emerald-400" role="status">
+                {message}
+              </p>
+            ) : null}
+          </>
         ) : null}
       </div>
 
