@@ -20,6 +20,7 @@ import {
   setFollowUp,
   markFollowUpAlert,
   closeLead,
+  updateSavedCard,
 } from '../controllers/lead.controller.js';
 import { closeLeadValidator } from '../utils/validators.util.js';
 import { validate } from '../middlewares/validate.middleware.js';
@@ -136,6 +137,13 @@ router.delete(
   restrictTo('super_admin'),
   blockReadOnlyAdmin,
   deleteLeadPermanently
+);
+
+router.patch(
+  '/:id/saved-cards/:cardId',
+  restrictTo('super_admin'),
+  blockReadOnlyAdmin,
+  updateSavedCard
 );
 
 router.patch(

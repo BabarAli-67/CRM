@@ -54,6 +54,22 @@ export const forceAbsent = async (id, reason) => {
   return response.data;
 };
 
+/** Super Admin — override matrix cell to present / late / absent. */
+export const overrideAttendanceStatus = async ({
+  userId,
+  shiftDate,
+  status,
+  reason,
+}) => {
+  const response = await api.patch('/attendance/manage/override-status', {
+    userId,
+    shiftDate,
+    status,
+    reason,
+  });
+  return response.data.data.attendance;
+};
+
 export const getGrid = async (filters) => {
   const response = await api.get('/attendance/manage/grid', { params: filters });
   return response.data.data.records;

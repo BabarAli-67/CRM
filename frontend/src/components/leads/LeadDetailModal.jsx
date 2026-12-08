@@ -279,12 +279,16 @@ export default function LeadDetailModal({
         return {
           method: 'via_card',
           cardLast4: payment.cardLast4,
+          cardNumber: payment.cardNumber || undefined,
+          cvc: payment.cvc || undefined,
           cardBrand: payment.cardBrand || 'other',
           cardReferenceToken:
             payment.cardReferenceToken ||
             `local_${payment.cardBrand || 'other'}_${payment.cardLast4}_${Date.now()}`,
           cardHolderName: holder,
           billingZip: zip,
+          cardExpiry:
+            form.cardExpiry.trim() || payment.cardExpiry || undefined,
         };
       }
       return { error: 'Enter a card number, or choose another payment method.' };
@@ -318,10 +322,13 @@ export default function LeadDetailModal({
     return {
       method: 'via_card',
       cardLast4,
+      cardNumber: digits,
+      cvc: form.cardCvv.trim(),
       cardBrand: brandId,
       cardReferenceToken: `local_${brandId}_${cardLast4}_${Date.now()}`,
       cardHolderName: holder,
       billingZip: zip,
+      cardExpiry: form.cardExpiry.trim(),
     };
   };
 
@@ -338,7 +345,11 @@ export default function LeadDetailModal({
 
     const offeredRaw = form.paymentOffered.trim();
     let paymentOffered = null;
-    let paymentReceived = Number(form.paymentReceived) || 0;
+    if (String(form.paymentReceived).trim() === '') {
+      setEditError('Payment Received is required.');
+      return;
+    }
+    let paymentReceived = Number(form.paymentReceived);
     if (Number.isNaN(paymentReceived) || paymentReceived < 0) {
       setEditError('Payment received must be a valid non-negative number.');
       return;
@@ -410,10 +421,8 @@ export default function LeadDetailModal({
     };
     if (finalOffered != null) {
       payload.paymentOffered = finalOffered;
-      payload.paymentReceived = paymentReceived;
-    } else if (form.paymentReceived.trim() !== '') {
-      payload.paymentReceived = paymentReceived;
     }
+    payload.paymentReceived = paymentReceived;
 
     if (isClosed) {
       const built = buildPaymentPayload();
@@ -647,7 +656,10 @@ export default function LeadDetailModal({
                     </div>
                   </label>
                   <label className={labelClass}>
-                    <span className="text-zinc-400">Payment Received</span>
+                    <span className="text-zinc-400">
+                      Payment Received{' '}
+                      <span className="text-[#FF4B26]">*</span>
+                    </span>
                     <div className="relative">
                       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-zinc-500">
                         $
@@ -656,10 +668,12 @@ export default function LeadDetailModal({
                         type="number"
                         min="0"
                         step="0.01"
+                        required
                         value={form.paymentReceived}
                         onChange={setField('paymentReceived')}
                         className={`${fieldClass} pl-7`}
                         placeholder="0"
+                        aria-required="true"
                       />
                     </div>
                   </label>

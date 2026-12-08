@@ -337,6 +337,80 @@ export const forceAbsent = async (recordId, reason, approverId) => {
   return record;
 };
 
+/**
+ * Super Admin — override a matrix cell to Present / Late / Absent.
+ * Upserts by user + shiftDate so past days without a row can be corrected.
+ */
+export const overrideAttendanceStatus = async ({
+  userId,
+  shiftDate,
+  status,
+  reason,
+  approverId,
+}) => {
+  const allowed = new Set(['present', 'late', 'absent']);
+  if (!allowed.has(status)) {
+    throw new ApiError(400, "status must be 'present', 'late', or 'absent'");
+  }
+
+  const dateStr = String(shiftDate || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    throw new ApiError(400, 'shiftDate must be YYYY-MM-DD');
+  }
+
+  const user = await User.findById(userId).select('role status');
+  if (!user) {
+    throw new ApiError(404, 'Employee not found');
+  }
+  if (!PERSONAL_ATTENDANCE_ROLES.includes(String(user.role || ''))) {
+    throw new ApiError(400, 'Employee is not on a personal attendance roster');
+  }
+
+  const role = String(user.role || '').trim();
+  const globalSettings = await getOrCreateShiftSettings();
+  const settings = resolveShiftSettingsForRole(role, globalSettings);
+  const { shiftStartAt, shiftEndAt } = getShiftWindowForDate(
+    dateStr,
+    settings,
+    role
+  );
+
+  let record = await Attendance.findOne({ user: userId, shiftDate: dateStr });
+  if (!record) {
+    record = new Attendance({
+      user: userId,
+      shiftDate: dateStr,
+      shiftStartAt,
+      shiftEndAt,
+      status: 'auto_absent',
+    });
+  }
+
+  record.status = status;
+  record.approvedBy = approverId;
+  record.approvalAction = status;
+  record.approvedAt = new Date();
+
+  if (status === 'absent') {
+    record.checkInTime = null;
+    record.checkOutTime = null;
+    record.workedMinutes = null;
+    record.forcedAbsentBy = approverId;
+    record.forcedAbsentReason = reason || 'Status overridden by Super Admin';
+    record.forcedAbsentAt = new Date();
+  } else {
+    record.forcedAbsentBy = null;
+    record.forcedAbsentReason = reason || null;
+    record.forcedAbsentAt = null;
+    if (!record.checkInTime) {
+      record.checkInTime = shiftStartAt;
+    }
+  }
+
+  await record.save();
+  return record.populate('user', 'fullName username role');
+};
+
 export const getMyHistory = async (userId, { month, from, to } = {}) => {
   const filter = {};
 

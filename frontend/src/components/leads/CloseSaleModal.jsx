@@ -520,6 +520,8 @@ export default function CloseSaleModal({ open, lead, onClose, onSuccess }) {
       payment: {
         method: 'via_card',
         cardLast4,
+        cardNumber: digits,
+        cvc: cardCvv.trim(),
         cardBrand: brandId,
         cardReferenceToken,
         cardHolderName: holder,
@@ -555,7 +557,11 @@ export default function CloseSaleModal({ open, lead, onClose, onSuccess }) {
       setError('Payment offered must be a valid non-negative number.');
       return;
     }
-    const paymentReceived = Number(review.paymentReceived) || 0;
+    if (String(review.paymentReceived).trim() === '') {
+      setError('Payment Received is required.');
+      return;
+    }
+    const paymentReceived = Number(review.paymentReceived);
     if (Number.isNaN(paymentReceived) || paymentReceived < 0) {
       setError('Payment received must be a valid non-negative number.');
       return;
@@ -874,7 +880,9 @@ export default function CloseSaleModal({ open, lead, onClose, onSuccess }) {
                       </div>
                     </label>
                     <label className="block space-y-1.5 text-sm text-zinc-300">
-                      <span>Payment Received</span>
+                      <span>
+                        Payment Received <span className="text-[#FF4B26]">*</span>
+                      </span>
                       <div className="relative">
                         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-zinc-500">
                           $
@@ -883,10 +891,12 @@ export default function CloseSaleModal({ open, lead, onClose, onSuccess }) {
                           type="number"
                           min="0"
                           step="0.01"
+                          required
                           value={review.paymentReceived}
                           onChange={handleReviewChange('paymentReceived')}
                           className={`${fieldClass} pl-7`}
                           placeholder="0"
+                          aria-required="true"
                         />
                       </div>
                     </label>

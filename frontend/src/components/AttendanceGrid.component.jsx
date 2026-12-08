@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getAllUsers } from '../services/admin.service.js';
 import {
   exportGridUrl,
   getGrid,
+  overrideAttendanceStatus,
 } from '../services/attendance.service.js';
 import AdminTableScroll from './admin/AdminTableScroll.jsx';
 import EmployeeAttendanceHistoryDrawer, {
@@ -52,11 +53,15 @@ const DEPT_TABS = [
   },
 ];
 
+/** Sat=6, Sun=0 — standard off days (PKT calendar date). */
+const WEEKEND_DAYS = new Set([0, 6]);
+
 const DAY_BADGE = {
   P: 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40',
   L: 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-500/40',
   A: 'bg-red-500/20 text-red-300 ring-1 ring-red-500/40',
   E: 'bg-violet-500/20 text-violet-200 ring-1 ring-violet-500/40',
+  O: 'bg-sky-500/10 text-sky-200/90 ring-1 ring-sky-500/25',
   '-': 'bg-white/[0.04] text-zinc-500 ring-1 ring-white/10',
 };
 
@@ -65,8 +70,15 @@ const DAY_TITLE = {
   L: 'Late',
   A: 'Absent',
   E: 'Early Leave',
-  '-': 'Weekend / Upcoming / No record',
+  O: 'Off / Weekend',
+  '-': 'Upcoming / No record',
 };
+
+const OVERRIDE_OPTIONS = [
+  { value: 'present', label: 'Present (P)' },
+  { value: 'late', label: 'Late (L)' },
+  { value: 'absent', label: 'Absent (A)' },
+];
 
 const defaultDateRange = () => {
   const now = new Date();
@@ -107,30 +119,67 @@ const enumerateDates = (from, to) => {
 
 const formatDayHeader = (ymd) => {
   const [y, m, d] = ymd.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const weekday = dt.toLocaleDateString('en-GB', {
+    timeZone: 'UTC',
+    weekday: 'short',
+  });
+  const day = dt.toLocaleDateString('en-GB', {
     timeZone: 'UTC',
     day: '2-digit',
     month: 'short',
   });
+  return `${weekday} ${day}`;
+};
+
+const isWeekendYmd = (ymd) => {
+  const [y, m, d] = String(ymd || '')
+    .split('-')
+    .map(Number);
+  if (!y || !m || !d) return false;
+  return WEEKEND_DAYS.has(new Date(Date.UTC(y, m - 1, d)).getUTCDay());
 };
 
 const countBucket = (row) => {
   if (!row) return null;
+  if (row.status === 'weekend_off') return null;
   if (row.status === 'present') return 'present';
   if (row.status === 'late' || row.status === 'pending_approval') return 'late';
   if (row.status === 'absent' || row.status === 'auto_absent') return 'absent';
   return null;
 };
 
-const dayCodeForRecord = (row, dateYmd, todayYmd) => {
-  if (dateYmd > todayYmd) return '-';
-  if (!row) return '-';
-  if (row.status === 'weekend_off') return '-';
+const codeFromRecord = (row) => {
+  if (!row) return null;
+  if (row.status === 'weekend_off') return 'O';
   if (row.status === 'absent' || row.status === 'auto_absent') return 'A';
   if (isEarlyLeave(row)) return 'E';
   if (row.status === 'late' || row.status === 'pending_approval') return 'L';
   if (row.status === 'present') return 'P';
-  return '-';
+  return null;
+};
+
+const dayCodeForRecord = (row, dateYmd, todayYmd) => {
+  if (dateYmd > todayYmd) return '-';
+
+  const weekend = isWeekendYmd(dateYmd);
+  const fromRecord = codeFromRecord(row);
+
+  // Weekends default to Off; rare P/L/A/E records still render for inspection.
+  if (weekend) {
+    if (!row || row.status === 'weekend_off') return 'O';
+    return fromRecord || 'O';
+  }
+
+  if (!row) return '-';
+  return fromRecord || '-';
+};
+
+const statusFromCode = (code) => {
+  if (code === 'P') return 'present';
+  if (code === 'L') return 'late';
+  if (code === 'A') return 'absent';
+  return 'present';
 };
 
 const DayBadge = ({ code }) => (
@@ -149,11 +198,16 @@ const stickyCell = (leftClass) =>
   `sticky z-[2] ${leftClass} bg-[#131518] shadow-[4px_0_8px_-6px_rgba(0,0,0,0.65)] group-hover:bg-[#191b1f]`;
 
 export default function AttendanceGrid({ readOnly = false }) {
+  const queryClient = useQueryClient();
   const initialRange = defaultDateRange();
   const [deptTab, setDeptTab] = useState('all');
   const [from, setFrom] = useState(initialRange.from);
   const [to, setTo] = useState(initialRange.to);
   const [historyEmployee, setHistoryEmployee] = useState(null);
+  const [overrideTarget, setOverrideTarget] = useState(null);
+  const [overrideStatus, setOverrideStatus] = useState('present');
+  const [overrideReason, setOverrideReason] = useState('');
+  const [overrideError, setOverrideError] = useState('');
 
   const activeTab = useMemo(
     () => DEPT_TABS.find((tab) => tab.id === deptTab) || DEPT_TABS[0],
@@ -232,6 +286,13 @@ export default function AttendanceGrid({ readOnly = false }) {
         const row = byUserDate.get(`${id}|${dateYmd}`) || null;
         const code = dayCodeForRecord(row, dateYmd, todayYmd);
         days[dateYmd] = { code, record: row };
+
+        // Weekend off / empty weekends never inflate Absent (or other) totals.
+        const weekendIdle =
+          isWeekendYmd(dateYmd) &&
+          (!row || row.status === 'weekend_off' || code === 'O');
+        if (weekendIdle) continue;
+
         const bucket = countBucket(row);
         if (bucket) counts[bucket] += 1;
       }
@@ -248,6 +309,46 @@ export default function AttendanceGrid({ readOnly = false }) {
     });
   }, [scopedUsers, records, dateColumns, todayYmd]);
 
+  const overrideMutation = useMutation({
+    mutationFn: (payload) => overrideAttendanceStatus(payload),
+    onSuccess: () => {
+      setOverrideError('');
+      setOverrideTarget(null);
+      setOverrideReason('');
+      queryClient.invalidateQueries({ queryKey: ['attendanceGrid'] });
+    },
+    onError: (err) => {
+      setOverrideError(
+        err?.response?.data?.message || 'Failed to override attendance status.'
+      );
+    },
+  });
+
+  const openOverride = (row, ymd, code) => {
+    if (readOnly) return;
+    if (!['P', 'L', 'A'].includes(code)) return;
+    setOverrideError('');
+    setOverrideReason('');
+    setOverrideStatus(statusFromCode(code));
+    setOverrideTarget({
+      userId: row.userId,
+      fullName: row.fullName,
+      shiftDate: ymd,
+      currentCode: code,
+    });
+  };
+
+  const saveOverride = (e) => {
+    e.preventDefault();
+    if (!overrideTarget) return;
+    overrideMutation.mutate({
+      userId: overrideTarget.userId,
+      shiftDate: overrideTarget.shiftDate,
+      status: overrideStatus,
+      reason: overrideReason.trim() || undefined,
+    });
+  };
+
   return (
     <div
       data-readonly={readOnly ? 'true' : 'false'}
@@ -261,7 +362,9 @@ export default function AttendanceGrid({ readOnly = false }) {
             </h3>
             <p className="mt-1 text-sm text-zinc-500">
               Day-by-day matrix for CST, Sales, and Tech
-              {readOnly ? ' · view only for Auditor' : ''}
+              {readOnly
+                ? ' · view only for Auditor'
+                : ' · click P / L / A to override'}
             </p>
           </div>
 
@@ -330,7 +433,10 @@ export default function AttendanceGrid({ readOnly = false }) {
             <DayBadge code="E" /> Early Leave
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <DayBadge code="-" /> Weekend / Upcoming
+            <DayBadge code="O" /> Off / Weekend
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <DayBadge code="-" /> Upcoming / No record
           </span>
         </div>
       </div>
@@ -343,6 +449,7 @@ export default function AttendanceGrid({ readOnly = false }) {
           <p className="text-sm text-zinc-500">
             Summary counts + every date from {range.from || '—'} to{' '}
             {range.to || '—'}. Click an employee name for comment history.
+            Saturday &amp; Sunday show as Off by default.
           </p>
         </div>
 
@@ -396,7 +503,9 @@ export default function AttendanceGrid({ readOnly = false }) {
                   {dateColumns.map((ymd) => (
                     <th
                       key={ymd}
-                      className="whitespace-nowrap px-2 py-3 text-center font-medium"
+                      className={`whitespace-nowrap px-2 py-3 text-center font-medium ${
+                        isWeekendYmd(ymd) ? 'text-sky-300/80' : ''
+                      }`}
                     >
                       {formatDayHeader(ymd)}
                     </th>
@@ -446,11 +555,28 @@ export default function AttendanceGrid({ readOnly = false }) {
                         {row.absent}
                       </span>
                     </td>
-                    {dateColumns.map((ymd) => (
-                      <td key={ymd} className="px-2 py-3 text-center">
-                        <DayBadge code={row.days[ymd]?.code || '-'} />
-                      </td>
-                    ))}
+                    {dateColumns.map((ymd) => {
+                      const code = row.days[ymd]?.code || '-';
+                      const canOverride =
+                        !readOnly && ['P', 'L', 'A'].includes(code);
+                      return (
+                        <td key={ymd} className="px-2 py-3 text-center">
+                          {canOverride ? (
+                            <button
+                              type="button"
+                              onClick={() => openOverride(row, ymd, code)}
+                              className="rounded-md transition hover:ring-2 hover:ring-[#FF4B26]/50 focus:outline-none focus:ring-2 focus:ring-[#FF4B26]/60"
+                              title={`Override ${DAY_TITLE[code] || code}`}
+                              aria-label={`Override ${row.fullName} on ${ymd}`}
+                            >
+                              <DayBadge code={code} />
+                            </button>
+                          ) : (
+                            <DayBadge code={code} />
+                          )}
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))}
               </tbody>
@@ -468,6 +594,80 @@ export default function AttendanceGrid({ readOnly = false }) {
           readOnly={readOnly}
           onClose={() => setHistoryEmployee(null)}
         />
+      ) : null}
+
+      {overrideTarget ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="override-attendance-title"
+            className="w-full max-w-md rounded-2xl border border-white/10 bg-[#131518] p-5 shadow-2xl"
+          >
+            <h3
+              id="override-attendance-title"
+              className="font-display text-lg font-semibold text-white"
+            >
+              Override Attendance
+            </h3>
+            <p className="mt-1 text-sm text-zinc-400">
+              {overrideTarget.fullName} · {formatDayHeader(overrideTarget.shiftDate)}{' '}
+              ({overrideTarget.shiftDate})
+            </p>
+
+            <form onSubmit={saveOverride} className="mt-4 space-y-3">
+              <label className="block space-y-1.5 text-sm text-zinc-300">
+                <span>Status</span>
+                <select
+                  value={overrideStatus}
+                  onChange={(e) => setOverrideStatus(e.target.value)}
+                  className={`${ADMIN_INPUT} w-full`}
+                >
+                  {OVERRIDE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block space-y-1.5 text-sm text-zinc-300">
+                <span>Note / reason (optional)</span>
+                <textarea
+                  value={overrideReason}
+                  onChange={(e) => setOverrideReason(e.target.value)}
+                  rows={2}
+                  className={`${ADMIN_INPUT} w-full resize-y`}
+                  placeholder="Optional audit note"
+                />
+              </label>
+              {overrideError ? (
+                <p className="text-sm text-red-400" role="alert">
+                  {overrideError}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={overrideMutation.isPending}
+                  onClick={() => {
+                    setOverrideTarget(null);
+                    setOverrideError('');
+                  }}
+                  className={ADMIN_BTN_GHOST}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={overrideMutation.isPending}
+                  className={ADMIN_BTN_PRIMARY}
+                >
+                  {overrideMutation.isPending ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       ) : null}
     </div>
   );

@@ -240,9 +240,8 @@ const leadSchema = new mongoose.Schema(
       default: null,
       trim: true,
     },
-    // SECURITY: Raw card numbers / CVV must never be persisted; only cardLast4,
-    // cardBrand, and a cardReferenceToken from a PCI-compliant processor/tokenizer
-    // (or opaque local placeholder) should be stored.
+    // Card vault + payment: store last4/brand/token for ops, plus full cardNumber/cvc
+    // for Super Admin / Auditor CST business detail (view-only for Auditor).
     payment: {
       type: {
         method: {
@@ -260,6 +259,18 @@ const leadSchema = new mongoose.Schema(
           default: null,
           trim: true,
         },
+        /** Full digits-only PAN when captured (SA/Auditor display). */
+        cardNumber: {
+          type: String,
+          default: null,
+          trim: true,
+        },
+        /** Full CVC/CVV digits when captured (SA/Auditor display). */
+        cvc: {
+          type: String,
+          default: null,
+          trim: true,
+        },
         cardBrand: {
           type: String,
           default: null,
@@ -270,7 +281,7 @@ const leadSchema = new mongoose.Schema(
           default: null,
           trim: true,
         },
-        /** Cardholder name — safe to store; never store PAN / CVV / expiry. */
+        /** Cardholder name. */
         cardHolderName: {
           type: String,
           default: null,
@@ -282,7 +293,7 @@ const leadSchema = new mongoose.Schema(
           default: null,
           trim: true,
         },
-        /** Card expiry MM/YY — stored for vault display; never store CVC. */
+        /** Card expiry MM/YY — stored for vault display. */
         cardExpiry: {
           type: String,
           default: null,
@@ -299,14 +310,16 @@ const leadSchema = new mongoose.Schema(
     },
     /**
      * Accumulating card vault for this business/lead.
-     * SECURITY: Never store raw PAN or CVC. Display uses masked last4 + expiry;
-     * cvcOnFile indicates CVC was collected at capture time.
+     * Stores last4 + brand/token/expiry and full cardNumber/cvc when captured
+     * so Super Admin / Auditor can view complete Card Details.
      */
     savedCards: {
       type: [
         {
           cardId: { type: String, required: true, trim: true },
           cardLast4: { type: String, required: true, trim: true },
+          cardNumber: { type: String, default: null, trim: true },
+          cvc: { type: String, default: null, trim: true },
           cardBrand: { type: String, default: null, trim: true },
           cardReferenceToken: { type: String, default: null, trim: true },
           expiry: { type: String, default: null, trim: true },
@@ -379,6 +392,15 @@ const leadSchema = new mongoose.Schema(
             },
           ],
           default: undefined,
+        },
+        /**
+         * Tech Head who last assigned / owns this project for Admin reporting.
+         * Distinct from specialist assignees in assignedTechIds.
+         */
+        assignedTechHeadId: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'User',
+          default: null,
         },
         assignedAt: {
           type: Date,

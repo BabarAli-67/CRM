@@ -54,6 +54,7 @@ export default function UserRoster({ readOnly = false }) {
     fullName: '',
     username: '',
     phone: '',
+    password: '',
     role: '',
     jd: '',
     assignedMentorId: '',
@@ -141,6 +142,7 @@ export default function UserRoster({ readOnly = false }) {
       fullName: user.fullName || '',
       username: user.username || '',
       phone: user.phone || '',
+      password: '',
       role: editableRole || user.role || 'sales_agent',
       roleEditable: Boolean(editableRole),
     });
@@ -149,6 +151,12 @@ export default function UserRoster({ readOnly = false }) {
   };
 
   const handleSave = (userId) => {
+    const newPassword = String(draft.password || '').trim();
+    if (newPassword && newPassword.length < 8) {
+      setActionSuccess('');
+      setActionError('New password must be at least 8 characters.');
+      return;
+    }
     const payload = {
       fullName: draft.fullName,
       username: draft.username,
@@ -157,6 +165,10 @@ export default function UserRoster({ readOnly = false }) {
     // Only send role when changing an operational desk role (never env / Tech Head roles)
     if (draft.roleEditable) {
       payload.role = draft.role;
+    }
+    // Optional — only update password when Super Admin enters a new value
+    if (newPassword) {
+      payload.password = newPassword;
     }
     updateMutation.mutate({ userId, payload });
   };
@@ -484,6 +496,24 @@ export default function UserRoster({ readOnly = false }) {
                           <div className="flex flex-wrap gap-2">
                             {isEditing ? (
                               <>
+                                <label className="block w-full min-w-[12rem] space-y-1">
+                                  <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+                                    New Password
+                                  </span>
+                                  <input
+                                    type="password"
+                                    value={draft.password}
+                                    onChange={(event) =>
+                                      setDraft((prev) => ({
+                                        ...prev,
+                                        password: event.target.value,
+                                      }))
+                                    }
+                                    className={`${ADMIN_INPUT} w-full`}
+                                    placeholder="Leave blank to keep"
+                                    autoComplete="new-password"
+                                  />
+                                </label>
                                 <button
                                   type="button"
                                   disabled={updateMutation.isPending}

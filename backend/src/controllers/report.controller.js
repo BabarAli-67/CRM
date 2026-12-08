@@ -321,7 +321,7 @@ export const getSalesDepartmentReport = asyncHandler(async (req, res) => {
       closedAt: { $gte: start, $lt: end },
     })
       .select(
-        'agentId closerId paymentOffered salesAmount handover.upscale'
+        'agentId closerId closedBy paymentOffered salesAmount handover.upscale'
       )
       .lean(),
     Lead.find({
@@ -344,6 +344,22 @@ export const getSalesDepartmentReport = asyncHandler(async (req, res) => {
 
   const agentSalesMap = new Map();
   const closerSalesMap = new Map();
+  const closerIdSet = new Set(closers.map((u) => String(u._id)));
+
+  /** Prefer assigned closerId; fall back to closedBy when that user is a Closer. */
+  const resolveCloserOwnerId = (lead) => {
+    const fromCloser = lead?.closerId?._id || lead?.closerId;
+    if (fromCloser) {
+      const id = String(fromCloser);
+      if (closerIdSet.has(id)) return id;
+    }
+    const fromClosedBy = lead?.closedBy?._id || lead?.closedBy;
+    if (fromClosedBy) {
+      const id = String(fromClosedBy);
+      if (closerIdSet.has(id)) return id;
+    }
+    return null;
+  };
 
   let totalClosedSales = 0;
   let closerDealsCount = 0;
@@ -361,23 +377,30 @@ export const getSalesDepartmentReport = asyncHandler(async (req, res) => {
     closerUpsellRevenue += upsellRevenue;
 
     if (lead.agentId) {
-      const key = String(lead.agentId);
+      const key = String(lead.agentId?._id || lead.agentId);
       const prev = agentSalesMap.get(key) || { sales: 0, revenue: 0 };
       prev.sales += 1;
       prev.revenue += baseRevenue;
       agentSalesMap.set(key, prev);
     }
 
-    if (lead.closerId) {
+    const closerKey = resolveCloserOwnerId(lead);
+    if (closerKey) {
       closerDealsCount += 1;
-      const key = String(lead.closerId);
-      const prev = closerSalesMap.get(key) || {
+      const prev = closerSalesMap.get(closerKey) || {
         salesClosed: 0,
         revenue: 0,
+        upsellRevenue: 0,
+        upsellCount: 0,
       };
       prev.salesClosed += 1;
       prev.revenue += baseRevenue + upsellRevenue;
-      closerSalesMap.set(key, prev);
+      // Upsell totals stay tied to this Closer user id only.
+      if (upsellRevenue > 0) {
+        prev.upsellRevenue += upsellRevenue;
+        prev.upsellCount += 1;
+      }
+      closerSalesMap.set(closerKey, prev);
     }
   }
 
@@ -459,6 +482,8 @@ export const getSalesDepartmentReport = asyncHandler(async (req, res) => {
     const sales = closerSalesMap.get(id) || {
       salesClosed: 0,
       revenue: 0,
+      upsellRevenue: 0,
+      upsellCount: 0,
     };
     return withTargetFields(
       {
@@ -467,6 +492,8 @@ export const getSalesDepartmentReport = asyncHandler(async (req, res) => {
         username: user.username || null,
         salesClosed: sales.salesClosed,
         revenue: sales.revenue,
+        upsellRevenue: sales.upsellRevenue || 0,
+        upsellCount: sales.upsellCount || 0,
       },
       sales.revenue
     );
@@ -895,7 +922,36 @@ const buildTechMembersByJd = (lead) => {
   return byJd;
 };
 
+const toTechHeadRef = (u) => {
+  if (!u || typeof u !== 'object' || !u._id) return null;
+  const label = personName(u);
+  // Never surface the bare role string as if it were a person name.
+  if (!label || /^tech[_\s-]?head$/i.test(String(label).trim())) return null;
+  return {
+    userId: u._id,
+    fullName: u.fullName || null,
+    username: u.username || null,
+    label,
+  };
+};
+
 const resolveTechHeadRef = (lead, techHeads) => {
+  // 1) Explicit Tech Head owner (set on assign / reassign)
+  const storedHead = lead?.handover?.assignedTechHeadId;
+  if (storedHead) {
+    if (typeof storedHead === 'object') {
+      const fromStored = toTechHeadRef(storedHead);
+      if (fromStored) return fromStored;
+    } else if (Array.isArray(techHeads)) {
+      const match = techHeads.find(
+        (h) => String(h._id) === String(storedHead)
+      );
+      const fromMatch = toTechHeadRef(match);
+      if (fromMatch) return fromMatch;
+    }
+  }
+
+  // 2) Tech Head mistakenly listed among specialist assignees
   const fromAssigned = [
     lead?.handover?.assignedTechId,
     ...(Array.isArray(lead?.handover?.assignedTechIds)
@@ -903,39 +959,30 @@ const resolveTechHeadRef = (lead, techHeads) => {
       : []),
   ];
   for (const u of fromAssigned) {
-    if (u?.role === 'tech_head' && u._id) {
-      return {
-        userId: u._id,
-        fullName: u.fullName || null,
-        username: u.username || null,
-        label: personName(u),
-      };
+    if (u?.role === 'tech_head') {
+      const ref = toTechHeadRef(u);
+      if (ref) return ref;
     }
   }
 
+  // 3) Latest Tech Head comment author on this project
   const comments = Array.isArray(lead.handover?.comments)
     ? lead.handover.comments
     : [];
   for (let i = comments.length - 1; i >= 0; i -= 1) {
     const by = comments[i]?.createdBy;
-    if (by?.role === 'tech_head' && by._id) {
-      return {
-        userId: by._id,
-        fullName: by.fullName || null,
-        username: by.username || null,
-        label: personName(by),
-      };
+    if (by?.role === 'tech_head') {
+      const ref = toTechHeadRef(by);
+      if (ref) return ref;
     }
   }
-  if (Array.isArray(techHeads) && techHeads.length === 1 && techHeads[0]?._id) {
-    const head = techHeads[0];
-    return {
-      userId: head._id,
-      fullName: head.fullName || null,
-      username: head.username || null,
-      label: personName(head),
-    };
+
+  // 4) Sole approved Tech Head in the org (only when unambiguous)
+  if (Array.isArray(techHeads) && techHeads.length === 1) {
+    const ref = toTechHeadRef(techHeads[0]);
+    if (ref) return ref;
   }
+
   return null;
 };
 
@@ -1000,11 +1047,15 @@ export const getTechDepartmentReport = asyncHandler(async (_req, res) => {
       )
       .populate('handover.assignedTechId', 'fullName username role jd')
       .populate('handover.assignedTechIds', 'fullName username role jd')
+      .populate(
+        'handover.assignedTechHeadId',
+        'fullName username role'
+      )
       .populate('handover.comments.createdBy', 'fullName username role')
       .sort({ 'handover.assignedAt': -1, updatedAt: -1 })
       .lean(),
     User.find({ role: 'tech_head', status: 'approved' })
-      .select('_id fullName username')
+      .select('_id fullName username role')
       .lean(),
     User.find({
       role: { $in: ['tech_head', 'tech_team'] },

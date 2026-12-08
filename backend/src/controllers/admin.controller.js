@@ -180,7 +180,7 @@ export const resetUserPassword = asyncHandler(async (req, res) => {
 export const updateUserProfile = asyncHandler(async (req, res) => {
   const { id: userId } = req.params;
 
-  const user = await User.findById(userId);
+  const user = await User.findById(userId).select('+password');
 
   if (!user) {
     throw new ApiError(404, 'User not found');
@@ -195,6 +195,7 @@ export const updateUserProfile = asyncHandler(async (req, res) => {
     username,
     phone,
     email,
+    password,
     role,
     status,
     jd,
@@ -211,6 +212,13 @@ export const updateUserProfile = asyncHandler(async (req, res) => {
       email === null || email === ''
         ? null
         : String(email).trim().toLowerCase();
+  }
+  // Optional password change — only apply when Super Admin sends a new value.
+  if (password !== undefined && String(password).trim() !== '') {
+    if (String(password).length < 8) {
+      throw new ApiError(400, 'Password must be at least 8 characters');
+    }
+    user.password = String(password);
   }
   if (role !== undefined) {
     const nextRole = String(role).trim();

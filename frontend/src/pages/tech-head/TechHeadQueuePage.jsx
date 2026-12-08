@@ -16,15 +16,13 @@ import {
 import { techHeadClientPath } from '../../utils/techDetailNav.util.js';
 import {
   TECH_SERVICE_FILTER_OPTIONS,
+  leadRequiresSeoExpertAssignment,
   matchesOnboardedDate,
   matchesTechSearch,
   matchesTechService,
 } from '../../utils/techProjectFilters.util.js';
 
-const leadNeedsSeoExpert = (lead) =>
-  matchesTechService(lead, 'GMB') ||
-  matchesTechService(lead, 'SEO Web') ||
-  matchesTechService(lead, 'SEO');
+const leadNeedsSeoExpert = (lead) => leadRequiresSeoExpertAssignment(lead);
 
 const formatPkt = (value) => {
   if (!value) return '—';

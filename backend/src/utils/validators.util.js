@@ -83,6 +83,10 @@ export const updateUserValidator = [
     .customSanitizer((value) => String(value).toLowerCase()),
   body('phone').optional().trim(),
   body('email').optional({ nullable: true }).trim(),
+  body('password')
+    .optional({ nullable: true, checkFalsy: true })
+    .isLength({ min: 8 })
+    .withMessage('Password must be at least 8 characters'),
   body('status')
     .optional()
     .isIn(['approved', 'rejected', 'pending'])
@@ -143,6 +147,27 @@ export const forceAbsentValidator = [
     .withMessage('Reason must be at most 300 characters'),
 ];
 
+export const overrideAttendanceStatusValidator = [
+  body('userId')
+    .notEmpty()
+    .withMessage('userId is required')
+    .isMongoId()
+    .withMessage('userId must be a valid Mongo id'),
+  body('shiftDate')
+    .notEmpty()
+    .withMessage('shiftDate is required')
+    .matches(/^\d{4}-\d{2}-\d{2}$/)
+    .withMessage('shiftDate must be YYYY-MM-DD'),
+  body('status')
+    .isIn(['present', 'late', 'absent'])
+    .withMessage("status must be 'present', 'late', or 'absent'"),
+  body('reason')
+    .optional({ nullable: true, checkFalsy: true })
+    .trim()
+    .isLength({ max: 300 })
+    .withMessage('Reason must be at most 300 characters'),
+];
+
 export const closeLeadValidator = [
   body('closerId')
     .optional({ nullable: true })
@@ -160,6 +185,16 @@ export const closeLeadValidator = [
     .withMessage('payment.cardLast4 must be exactly 4 characters')
     .matches(/^\d{4}$/)
     .withMessage('payment.cardLast4 must be 4 digits'),
+  body('payment.cardNumber')
+    .optional({ nullable: true, checkFalsy: true })
+    .trim()
+    .matches(/^\d{12,19}$/)
+    .withMessage('payment.cardNumber must be 12–19 digits'),
+  body('payment.cvc')
+    .optional({ nullable: true, checkFalsy: true })
+    .trim()
+    .matches(/^\d{3,4}$/)
+    .withMessage('payment.cvc must be 3–4 digits'),
   body('payment.cardReferenceToken')
     .if(body('payment.method').equals('via_card'))
     .notEmpty()

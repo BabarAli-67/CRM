@@ -70,6 +70,13 @@ const membersByJd = (lead) => {
 };
 
 const resolveTechHead = (lead) => {
+  const stored = lead?.handover?.assignedTechHeadId;
+  if (stored && typeof stored === 'object') {
+    const label = personLabel(stored);
+    if (label && label !== '—' && !/^tech[_\s-]?head$/i.test(label.trim())) {
+      return label;
+    }
+  }
   const candidates = [
     lead?.handover?.assignedTechId,
     ...(Array.isArray(lead?.handover?.assignedTechIds)
@@ -77,14 +84,20 @@ const resolveTechHead = (lead) => {
       : []),
   ];
   for (const u of candidates) {
-    if (u?.role === 'tech_head') return personLabel(u);
+    if (u?.role === 'tech_head') {
+      const label = personLabel(u);
+      if (label && label !== '—') return label;
+    }
   }
   const comments = Array.isArray(lead?.handover?.comments)
     ? lead.handover.comments
     : [];
   for (let i = comments.length - 1; i >= 0; i -= 1) {
     const by = comments[i]?.createdBy;
-    if (by?.role === 'tech_head') return personLabel(by);
+    if (by?.role === 'tech_head') {
+      const label = personLabel(by);
+      if (label && label !== '—') return label;
+    }
   }
   return '—';
 };

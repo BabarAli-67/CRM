@@ -20,7 +20,8 @@ export function parseNonNegativeAmount(value, label) {
 
 /**
  * Parse agent/closer payment triplet from a request body.
- * paymentReceived defaults to 0 when omitted; pending is always recomputed.
+ * When requireOffered, Payment Received is also required (0 is allowed).
+ * Pending is always recomputed.
  */
 export function parseLeadPaymentFields(body, { requireOffered = true } = {}) {
   let paymentOffered;
@@ -46,7 +47,10 @@ export function parseLeadPaymentFields(body, { requireOffered = true } = {}) {
     body.paymentReceived === '' ||
     body.paymentReceived === null
   ) {
-    paymentReceived = requireOffered ? 0 : undefined;
+    if (requireOffered) {
+      throw new ApiError(400, 'Payment Received is required');
+    }
+    paymentReceived = undefined;
   } else {
     paymentReceived = parseNonNegativeAmount(
       body.paymentReceived,

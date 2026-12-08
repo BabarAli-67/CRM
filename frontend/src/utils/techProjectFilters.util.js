@@ -75,6 +75,69 @@ export const matchesTechSearch = (lead, query) => {
   ).includes(q);
 };
 
+/**
+ * Assignment gate: true only when GMB/SEO is an actual selected/sold service.
+ * Ignores gmbLink / ops status alone so non-SEO clients can be assigned freely.
+ */
+export const leadRequiresSeoExpertAssignment = (lead) => {
+  const scope = Array.isArray(lead?.handover?.serviceScope?.selected)
+    ? lead.handover.serviceScope.selected
+    : [];
+  if (
+    scope.some((s) => {
+      const v = String(s || '').trim().toLowerCase();
+      return v === 'seo' || v === 'gmb' || v === 'gmp';
+    })
+  ) {
+    return true;
+  }
+
+  const serviceBlob = haystack(lead?.servicesOffered, lead?.clientServices);
+  if (
+    /\bgmb\b/.test(serviceBlob) ||
+    /\bgmp\b/.test(serviceBlob) ||
+    serviceBlob.includes('google my business') ||
+    serviceBlob.includes('google business') ||
+    /\bseo\b/.test(serviceBlob) ||
+    serviceBlob.includes('search engine optimization') ||
+    serviceBlob.includes('website seo') ||
+    serviceBlob.includes('web seo')
+  ) {
+    return true;
+  }
+
+  const ledger = Array.isArray(lead?.handover?.upsellLedger)
+    ? lead.handover.upsellLedger
+    : Array.isArray(lead?.upsells)
+      ? lead.upsells
+      : [];
+  for (const row of ledger) {
+    const rowBlob = haystack(row?.service, row?.title, row?.serviceOther);
+    if (
+      rowBlob.includes('seo') ||
+      /\bgmb\b/.test(rowBlob) ||
+      /\bgmp\b/.test(rowBlob) ||
+      rowBlob.includes('google my business')
+    ) {
+      return true;
+    }
+  }
+
+  const upscale = lead?.handover?.upscale;
+  if (upscale?.enabled) {
+    const upBlob = String(upscale.itemName || '').toLowerCase();
+    if (
+      /\bseo\b/.test(upBlob) ||
+      /\bgmb\b/.test(upBlob) ||
+      /\bgmp\b/.test(upBlob)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 export const matchesTechService = (lead, service) => {
   const raw = String(service || '').trim();
   if (!raw) return true;

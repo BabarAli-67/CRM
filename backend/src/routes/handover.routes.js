@@ -181,7 +181,7 @@ router.patch(
 
 router.patch(
   '/:id/portfolio',
-  restrictTo('cst_manager'),
+  restrictTo('cst_manager', 'super_admin'),
   saveClientPortfolio
 );
 

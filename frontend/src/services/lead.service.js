@@ -70,6 +70,15 @@ export const getLeadById = async (id) => {
   return response.data.data.lead;
 };
 
+/** Super Admin only — update full details on a saved vault card. */
+export const updateSavedCard = async (leadId, cardId, payload) => {
+  const response = await api.patch(
+    `/leads/${leadId}/saved-cards/${encodeURIComponent(cardId)}`,
+    payload
+  );
+  return response.data.data.lead;
+};
+
 /** Admin / super_admin — all leads (active + closed + disqualified). */
 export const getAllLeads = async () => {
   const response = await api.get('/leads');

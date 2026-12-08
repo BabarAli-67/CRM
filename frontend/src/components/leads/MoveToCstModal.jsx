@@ -262,6 +262,8 @@ export default function MoveToCstModal({
     const cardLast4 = digits.slice(-4);
     return {
       last4: cardLast4,
+      number: digits,
+      cvc: cardCvv.trim(),
       brand: brandId,
       token: `local_${brandId}_${cardLast4}_${Date.now()}`,
       expiry: cardExpiry.trim(),
@@ -291,7 +293,11 @@ export default function MoveToCstModal({
     }
     if (upsell) {
       let offered = Number(priceOffered);
-      const received = Number(priceReceived) || 0;
+      if (String(priceReceived).trim() === '') {
+        setError('Price Received is required.');
+        return;
+      }
+      const received = Number(priceReceived);
       if (Number.isNaN(offered) || offered < 0) {
         setError('Price Offered must be a valid non-negative number.');
         return;
@@ -354,6 +360,8 @@ export default function MoveToCstModal({
           return;
         }
         formData.append('newCardLast4', built.last4);
+        formData.append('newCardNumber', built.number);
+        formData.append('newCardCvc', built.cvc);
         formData.append('newCardBrand', built.brand);
         formData.append('newCardReferenceToken', built.token);
         formData.append('newCardExpiry', built.expiry);
@@ -551,7 +559,9 @@ export default function MoveToCstModal({
                   </div>
                 </label>
                 <label className="block space-y-1.5 text-sm text-zinc-300">
-                  <span className="font-medium">Price Received</span>
+                  <span className="font-medium">
+                    Price Received <span className="text-[#FF4B26]">*</span>
+                  </span>
                   <div className="relative">
                     <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-zinc-500">
                       $
@@ -560,10 +570,12 @@ export default function MoveToCstModal({
                       type="number"
                       min="0"
                       step="0.01"
+                      required
                       value={priceReceived}
                       onChange={(e) => setPriceReceived(e.target.value)}
                       className={`${fieldClass} pl-7`}
                       placeholder="0"
+                      aria-required="true"
                     />
                   </div>
                 </label>

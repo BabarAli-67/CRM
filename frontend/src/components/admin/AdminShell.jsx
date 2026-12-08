@@ -68,6 +68,14 @@ export default function AdminShell({ title, children }) {
         icon: Activity,
       },
       {
+        to: `${homePath}?tab=logs`,
+        label: 'Attendance Logs',
+        end: true,
+        matchTab: 'logs',
+        defaultTab: 'operations',
+        icon: ClipboardList,
+      },
+      {
         to: '/admin/departments/sales',
         label: 'Sales',
         icon: BriefcaseBusiness,
@@ -94,14 +102,6 @@ export default function AdminShell({ title, children }) {
         matchTab: 'directory',
         defaultTab: 'operations',
         icon: Users,
-      },
-      {
-        to: `${homePath}?tab=logs`,
-        label: 'Attendance Logs',
-        end: true,
-        matchTab: 'logs',
-        defaultTab: 'operations',
-        icon: ClipboardList,
       },
       {
         to: '/admin/pipeline',

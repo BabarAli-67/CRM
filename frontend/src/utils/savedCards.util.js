@@ -93,6 +93,30 @@ function mergeCardEntries(base, next) {
       base?.billingZipCode || base?.billingZip,
       next?.billingZipCode || next?.billingZip
     ),
+    cardNumber: (() => {
+      const a = digitsOnly(
+        base?.cardNumber || base?.number || base?.pan || ''
+      );
+      const b = digitsOnly(
+        next?.cardNumber || next?.number || next?.pan || ''
+      );
+      if (a.length >= 12 && b.length >= 12) return a.length >= b.length ? a : b;
+      if (a.length >= 12) return a;
+      if (b.length >= 12) return b;
+      return a || b || null;
+    })(),
+    cvc: (() => {
+      const a = digitsOnly(
+        base?.cvc || base?.cvv || base?.cardCvc || base?.cardCvv || ''
+      );
+      const b = digitsOnly(
+        next?.cvc || next?.cvv || next?.cardCvc || next?.cardCvv || ''
+      );
+      if (a.length >= 3 && b.length >= 3) return a.length >= b.length ? a : b;
+      if (a.length >= 3) return a;
+      if (b.length >= 3) return b;
+      return a || b || null;
+    })(),
     cvcOnFile:
       base?.cvcOnFile === false && next?.cvcOnFile === false ? false : true,
     addedAt:
@@ -107,9 +131,17 @@ function normalizeCandidate(raw) {
   const last4 = normalizeLast4(raw);
   if (last4.length !== 4) return null;
   const cardBrand = resolveCardBrandId(raw) || null;
+  const fullNumber = digitsOnly(
+    raw?.cardNumber || raw?.number || raw?.pan || ''
+  );
+  const fullCvc = digitsOnly(
+    raw?.cvc || raw?.cvv || raw?.cardCvc || raw?.cardCvv || ''
+  );
   return {
     ...raw,
     cardLast4: last4,
+    cardNumber: fullNumber.length >= 12 ? fullNumber : null,
+    cvc: fullCvc.length >= 3 ? fullCvc : null,
     cardBrand,
     expiry: normalizeCardExpiry(raw) || null,
     nameOnCard:
@@ -130,9 +162,17 @@ export function getAggregatedSavedCards(lead) {
   const candidates = [...vault];
 
   if (payment?.method === 'via_card' && payment.cardLast4) {
+    const paymentNumber = digitsOnly(
+      payment.cardNumber || payment.number || payment.pan || ''
+    );
+    const paymentCvc = digitsOnly(
+      payment.cvc || payment.cvv || payment.cardCvc || payment.cardCvv || ''
+    );
     candidates.push({
       cardId: `legacy-payment-${digitsOnly(payment.cardLast4).slice(-4)}`,
       cardLast4: payment.cardLast4,
+      cardNumber: paymentNumber.length >= 12 ? paymentNumber : null,
+      cvc: paymentCvc.length >= 3 ? paymentCvc : null,
       cardBrand: payment.cardBrand || null,
       cardReferenceToken: payment.cardReferenceToken || null,
       expiry: payment.cardExpiry,

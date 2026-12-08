@@ -1214,6 +1214,17 @@ export const saveClientPortfolio = asyncHandler(async (req, res) => {
       if (Object.prototype.hasOwnProperty.call(p, 'cardLast4')) {
         $set['payment.cardLast4'] = strOrNull(p.cardLast4) ?? null;
       }
+      if (Object.prototype.hasOwnProperty.call(p, 'cardNumber')) {
+        const digits = String(p.cardNumber || '').replace(/\D/g, '');
+        $set['payment.cardNumber'] = digits.length >= 12 ? digits : null;
+      }
+      if (
+        Object.prototype.hasOwnProperty.call(p, 'cvc') ||
+        Object.prototype.hasOwnProperty.call(p, 'cvv')
+      ) {
+        const cvc = String(p.cvc || p.cvv || '').replace(/\D/g, '');
+        $set['payment.cvc'] = cvc.length >= 3 ? cvc : null;
+      }
       if (Object.prototype.hasOwnProperty.call(p, 'cardBrand')) {
         $set['payment.cardBrand'] = strOrNull(p.cardBrand) ?? null;
       }
@@ -1811,6 +1822,7 @@ export const addClientUpsell = asyncHandler(async (req, res) => {
     const entry = buildSavedCardEntry({
       cardLast4: last4,
       cardNumber: digits,
+      cvc,
       cardBrand: newCard.cardBrand || null,
       expiry,
       nameOnCard,

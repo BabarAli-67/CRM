@@ -318,7 +318,7 @@ export const getTechHeadQueue = asyncHandler(async (req, res) => {
     ],
   })
     .select(
-      'businessName serviceAreas clientServices websiteLink servicesOffered socialLinks gmbLink handover.onboardedAt handover.onboardingNotes handover.projectNumber handover.upscale handover.upscaleNotes handover.upsellLedger handover.cstStatus handover.techStatus handover.clientOpsStatus handover.clientStatus handover.isPriority handover.priorityAssignedAt handover.gmbOpsStatus handover.websiteSeoOpsStatus createdAt updatedAt'
+      'businessName serviceAreas clientServices websiteLink servicesOffered socialLinks gmbLink handover.onboardedAt handover.onboardingNotes handover.projectNumber handover.upscale handover.upscaleNotes handover.upsellLedger handover.serviceScope handover.cstStatus handover.techStatus handover.clientOpsStatus handover.clientStatus handover.isPriority handover.priorityAssignedAt handover.gmbOpsStatus handover.websiteSeoOpsStatus createdAt updatedAt'
     )
     .sort({ 'handover.onboardedAt': 1, updatedAt: 1 });
 
@@ -551,6 +551,9 @@ export const forwardEscalation = asyncHandler(async (req, res) => {
     }
     if (!lead.handover.assignedAt) {
       lead.handover.assignedAt = new Date();
+    }
+    if (req.user?.role === 'tech_head') {
+      lead.handover.assignedTechHeadId = req.user._id;
     }
     if (
       !lead.handover.techStatus ||
@@ -1307,6 +1310,10 @@ export const assignTeamToClient = asyncHandler(async (req, res) => {
 
   lead.handover.assignedTechIds = ordered.map((t) => t._id);
   lead.handover.assignedTechId = ordered[0]._id;
+  // Persist the assigning Tech Head so Admin Tech Projects shows a real name.
+  if (req.user?.role === 'tech_head' || req.user?.role === 'super_admin') {
+    lead.handover.assignedTechHeadId = req.user._id;
+  }
 
   if (firstAssign) {
     lead.handover.cstStatus = 'assigned';
@@ -1323,6 +1330,10 @@ export const assignTeamToClient = asyncHandler(async (req, res) => {
   await lead.populate([
     { path: 'handover.assignedTechId', select: 'fullName username jd' },
     { path: 'handover.assignedTechIds', select: 'fullName username jd' },
+    {
+      path: 'handover.assignedTechHeadId',
+      select: 'fullName username role',
+    },
   ]);
 
   await emitTechProjectSync(User, lead, {

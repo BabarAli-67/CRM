@@ -476,7 +476,10 @@ export default function LeadForm({
       throw new Error('Payment offered must be a valid non-negative number.');
     }
 
-    const paymentReceived = Number(form.paymentReceived) || 0;
+    if (String(form.paymentReceived).trim() === '') {
+      throw new Error('Payment Received is required.');
+    }
+    const paymentReceived = Number(form.paymentReceived);
     if (Number.isNaN(paymentReceived) || paymentReceived < 0) {
       throw new Error('Payment received must be a valid non-negative number.');
     }
@@ -931,7 +934,9 @@ export default function LeadForm({
                 </div>
               </label>
               <label className={labelClass}>
-                <span>Payment Received</span>
+                <span>
+                  Payment Received <span className="text-[#FF4B26]">*</span>
+                </span>
                 <div className="relative">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-zinc-500">
                     $
@@ -941,10 +946,12 @@ export default function LeadForm({
                     min="0"
                     step="0.01"
                     inputMode="decimal"
+                    required
                     value={form.paymentReceived}
                     onChange={handleChange('paymentReceived')}
                     className={`${fieldClass} pl-7`}
                     placeholder="0"
+                    aria-required="true"
                   />
                 </div>
               </label>

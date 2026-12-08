@@ -118,6 +118,123 @@ export function cardFingerprint(card) {
 const pickRicher = (a, b) =>
   a && String(a).trim() ? a : b && String(b).trim() ? b : a || b || null;
 
+const pickRicherCardNumber = (a, b) => {
+  const da = digitsOnly(a);
+  const db = digitsOnly(b);
+  if (da.length >= 12 && db.length >= 12) return da.length >= db.length ? da : db;
+  if (da.length >= 12) return da;
+  if (db.length >= 12) return db;
+  return da || db || null;
+};
+
+const pickRicherCvc = (a, b) => {
+  const da = digitsOnly(a);
+  const db = digitsOnly(b);
+  if (da.length >= 3 && db.length >= 3) return da.length >= db.length ? da : db;
+  if (da.length >= 3) return da;
+  if (db.length >= 3) return db;
+  return da || db || null;
+};
+
+/** Full PAN digits only (≥12). Does not fall back to cardLast4. */
+export function readStoredCardNumber(card) {
+  if (!card || typeof card !== 'object') return '';
+  const candidates = [
+    card.cardNumber,
+    card.number,
+    card.pan,
+    card.fullCardNumber,
+    card.card_number,
+    card.fullPan,
+    card.cardPan,
+    card.completeCardNumber,
+    card.cardNo,
+    card.card_no,
+  ];
+  let best = '';
+  for (const value of candidates) {
+    const digits = digitsOnly(value);
+    if (digits.length > best.length) best = digits;
+  }
+  return best.length >= 12 ? best : '';
+}
+
+export function readStoredLast4(card) {
+  if (!card || typeof card !== 'object') return '';
+  const fromLast4 = digitsOnly(card.cardLast4 || card.last4).slice(-4);
+  if (fromLast4.length === 4) return fromLast4;
+  const fromFull = readStoredCardNumber(card).slice(-4);
+  return fromFull.length === 4 ? fromFull : '';
+}
+
+export function readStoredCvc(card) {
+  if (!card || typeof card !== 'object') return '';
+  const candidates = [
+    card.cvc,
+    card.cvv,
+    card.cardCvc,
+    card.cardCvv,
+    card.card_cvc,
+    card.card_cvv,
+    card.securityCode,
+    card.security_code,
+    card.cvcCode,
+    card.cvvCode,
+  ];
+  for (const value of candidates) {
+    const digits = digitsOnly(value);
+    if (digits.length >= 3) return digits;
+  }
+  return '';
+}
+
+/**
+ * Normalize payment + savedCards for SA/Auditor Card Details.
+ * Sets plain `cardNumber` / `cvc` only when full values exist (never promotes last4).
+ */
+export function exposeStoredCardFieldsForAdmin(leadObj) {
+  if (!leadObj || typeof leadObj !== 'object') return leadObj;
+
+  if (leadObj.payment && typeof leadObj.payment === 'object') {
+    const number = readStoredCardNumber(leadObj.payment);
+    const cvc = readStoredCvc(leadObj.payment);
+    const brand =
+      resolveCardBrandId({
+        ...leadObj.payment,
+        cardNumber: number || leadObj.payment.cardNumber,
+      }) || leadObj.payment.cardBrand || null;
+    leadObj.payment = {
+      ...leadObj.payment,
+      cardNumber: number || null,
+      cvc: cvc || null,
+      cardBrand: brand,
+      cardLast4:
+        readStoredLast4(leadObj.payment) || leadObj.payment.cardLast4 || null,
+    };
+  }
+
+  if (Array.isArray(leadObj.savedCards)) {
+    leadObj.savedCards = leadObj.savedCards.map((card) => {
+      if (!card || typeof card !== 'object') return card;
+      const number = readStoredCardNumber(card);
+      const cvc = readStoredCvc(card);
+      const brand =
+        resolveCardBrandId({ ...card, cardNumber: number || card.cardNumber }) ||
+        card.cardBrand ||
+        null;
+      return {
+        ...card,
+        cardNumber: number || null,
+        cvc: cvc || null,
+        cardBrand: brand,
+        cardLast4: readStoredLast4(card) || card.cardLast4 || null,
+      };
+    });
+  }
+
+  return leadObj;
+}
+
 function mergeCardEntries(base, next) {
   const expiry = normalizeCardExpiry(base) || normalizeCardExpiry(next) || null;
   const addedA = base?.addedAt ? new Date(base.addedAt).getTime() : 0;
@@ -126,6 +243,11 @@ function mergeCardEntries(base, next) {
     Boolean(base?.cardId) && String(base.cardId).startsWith('legacy-') === false;
   const preferNextId =
     Boolean(next?.cardId) && String(next.cardId).startsWith('legacy-') === false;
+  const cardNumber = pickRicherCardNumber(
+    readStoredCardNumber(base),
+    readStoredCardNumber(next)
+  );
+  const cvc = pickRicherCvc(readStoredCvc(base), readStoredCvc(next));
 
   return {
     ...base,
@@ -136,6 +258,8 @@ function mergeCardEntries(base, next) {
         ? next.cardId
         : base.cardId || next.cardId,
     cardLast4: normalizeLast4(base) || normalizeLast4(next),
+    cardNumber: cardNumber || null,
+    cvc: cvc || null,
     cardBrand: pickRicher(base?.cardBrand, next?.cardBrand),
     cardReferenceToken: pickRicher(
       base?.cardReferenceToken,
@@ -161,15 +285,16 @@ function mergeCardEntries(base, next) {
 }
 
 /**
- * PCI-safe card vault entry for a lead.
- * Never stores raw PAN or CVC — only last4, brand, token, expiry (MM/YY),
- * holder name, and billing zip.
+ * Card vault entry for a lead.
+ * Stores last4, brand, token, expiry (MM/YY), holder, zip, plus full
+ * cardNumber / cvc when provided (for SA/Auditor Card Details).
  */
 export function buildSavedCardEntry({
   cardLast4,
   cardBrand,
   cardReferenceToken,
   cardNumber,
+  cvc,
   expiry,
   nameOnCard,
   billingZipCode,
@@ -177,15 +302,17 @@ export function buildSavedCardEntry({
   cvcCollected = true,
   addedAt,
 }) {
-  const last4 = digitsOnly(cardLast4 || cardNumber).slice(-4);
+  const fullNumber = digitsOnly(cardNumber);
+  const last4 = digitsOnly(cardLast4 || fullNumber).slice(-4);
   if (last4.length !== 4) {
     throw new Error('cardLast4 is required to save a card');
   }
+  const storedCvc = digitsOnly(cvc);
   const normalizedExpiry = normalizeCardExpiry(expiry) || null;
   const resolvedBrand =
     resolveCardBrandId({
       cardBrand,
-      cardNumber,
+      cardNumber: fullNumber || cardNumber,
       cardReferenceToken,
     }) ||
     (cardBrand ? String(cardBrand).trim().toLowerCase() : '') ||
@@ -193,6 +320,8 @@ export function buildSavedCardEntry({
   return {
     cardId: randomUUID(),
     cardLast4: last4,
+    cardNumber: fullNumber.length >= 12 ? fullNumber : null,
+    cvc: storedCvc.length >= 3 ? storedCvc : null,
     cardBrand: resolvedBrand,
     cardReferenceToken: cardReferenceToken
       ? String(cardReferenceToken).trim()
@@ -200,7 +329,7 @@ export function buildSavedCardEntry({
     expiry: normalizedExpiry,
     nameOnCard: nameOnCard ? String(nameOnCard).trim() : null,
     billingZipCode: billingZipCode ? String(billingZipCode).trim() : null,
-    cvcOnFile: Boolean(cvcCollected),
+    cvcOnFile: Boolean(cvcCollected) || storedCvc.length >= 3,
     addedAt: addedAt ? new Date(addedAt) : new Date(),
     source: source || 'unknown',
   };
@@ -223,9 +352,13 @@ export function listAggregatedSavedCards(lead) {
   const candidates = [...vault];
 
   if (payment?.method === 'via_card' && payment.cardLast4) {
+    const paymentNumber = readStoredCardNumber(payment);
+    const paymentCvc = readStoredCvc(payment);
     candidates.push({
       cardId: `legacy-payment-${digitsOnly(payment.cardLast4).slice(-4)}`,
       cardLast4: payment.cardLast4,
+      cardNumber: paymentNumber.length >= 12 ? paymentNumber : null,
+      cvc: paymentCvc.length >= 3 ? paymentCvc : null,
       cardBrand: payment.cardBrand || null,
       cardReferenceToken: payment.cardReferenceToken || null,
       expiry: payment.cardExpiry,
@@ -245,9 +378,13 @@ export function listAggregatedSavedCards(lead) {
   for (const raw of candidates) {
     const last4 = normalizeLast4(raw);
     if (last4.length !== 4) continue;
+    const fullNumber = readStoredCardNumber(raw);
+    const fullCvc = readStoredCvc(raw);
     const card = {
       ...raw,
       cardLast4: last4,
+      cardNumber: fullNumber.length >= 12 ? fullNumber : raw?.cardNumber || null,
+      cvc: fullCvc.length >= 3 ? fullCvc : raw?.cvc || null,
       cardBrand: resolveCardBrandId(raw) || raw?.cardBrand || null,
       expiry: normalizeCardExpiry(raw) || null,
       nameOnCard:
@@ -312,8 +449,12 @@ export function syncLegacyCardsIntoVault(lead) {
   const last4 = digitsOnly(payment.cardLast4).slice(-4);
   if (last4.length !== 4) return changed;
 
+  const paymentNumber = readStoredCardNumber(payment);
+  const paymentCvc = readStoredCvc(payment);
   const legacy = {
     cardLast4: last4,
+    cardNumber: paymentNumber.length >= 12 ? paymentNumber : null,
+    cvc: paymentCvc.length >= 3 ? paymentCvc : null,
     expiry: payment.cardExpiry,
     cardExpiry: payment.cardExpiry,
     expiryDate: payment.expiryDate,
@@ -324,6 +465,7 @@ export function syncLegacyCardsIntoVault(lead) {
     cardBrand:
       resolveCardBrandId({
         cardBrand: payment.cardBrand,
+        cardNumber: paymentNumber,
         cardReferenceToken: payment.cardReferenceToken,
       }) ||
       payment.cardBrand ||
@@ -352,12 +494,16 @@ export function syncLegacyCardsIntoVault(lead) {
       nameOnCard: existing.nameOnCard || null,
       billingZipCode: existing.billingZipCode || null,
       cardBrand: existing.cardBrand || null,
+      cardNumber: existing.cardNumber || null,
+      cvc: existing.cvc || null,
     });
     const after = JSON.stringify({
       expiry: merged.expiry || null,
       nameOnCard: merged.nameOnCard || null,
       billingZipCode: merged.billingZipCode || null,
       cardBrand: resolvedBrand,
+      cardNumber: merged.cardNumber || null,
+      cvc: merged.cvc || null,
     });
     if (before === after) return changed;
     lead.savedCards[existingIdx] = {
@@ -366,6 +512,8 @@ export function syncLegacyCardsIntoVault(lead) {
       nameOnCard: merged.nameOnCard,
       billingZipCode: merged.billingZipCode,
       cardBrand: resolvedBrand,
+      cardNumber: merged.cardNumber || existing.cardNumber || null,
+      cvc: merged.cvc || existing.cvc || null,
       cardReferenceToken:
         merged.cardReferenceToken || existing.cardReferenceToken,
     };
@@ -376,6 +524,8 @@ export function syncLegacyCardsIntoVault(lead) {
     lead,
     buildSavedCardEntry({
       cardLast4: last4,
+      cardNumber: legacy.cardNumber,
+      cvc: legacy.cvc,
       cardBrand: legacy.cardBrand || payment.cardBrand || null,
       cardReferenceToken: payment.cardReferenceToken || null,
       expiry: normalizeCardExpiry(legacy) || null,

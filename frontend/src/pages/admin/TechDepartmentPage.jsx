@@ -450,7 +450,6 @@ export default function TechDepartmentPage() {
                           <tr>
                             <th className="px-4 py-3">Business / Client</th>
                             <th className="px-4 py-3">Stage</th>
-                            <th className="px-4 py-3">Tech Head</th>
                             <th className="px-4 py-3">Team Members</th>
                             <th className="px-4 py-3">Website URL</th>
                             <th className="px-4 py-3">Source Link</th>
@@ -490,9 +489,6 @@ export default function TechDepartmentPage() {
                                 <span className="inline-flex items-center rounded-full bg-white/[0.04] px-2.5 py-0.5 text-xs font-semibold text-zinc-200 ring-1 ring-white/10">
                                   {row.stageLabel || '—'}
                                 </span>
-                              </td>
-                              <td className="px-4 py-3">
-                                {row.assignedTechHead || '—'}
                               </td>
                               <td className="max-w-[14rem] px-4 py-3">
                                 <TeamMembersCell

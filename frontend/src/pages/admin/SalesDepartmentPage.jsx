@@ -300,13 +300,33 @@ export default function SalesDepartmentPage() {
     ],
   }));
 
+  const formatUpsellCell = (row) => {
+    // Values are keyed to this Closer userId on the API — never shared/placeholder.
+    const amount = Number(row.upsellRevenue) || 0;
+    const count = Number(row.upsellCount) || 0;
+    if (amount <= 0 && count <= 0) {
+      return <span className="text-zinc-500">—</span>;
+    }
+    return (
+      <div className="space-y-0.5" title={`Closer ${row.fullName || row.username || row.userId}`}>
+        <p className="tabular-nums font-medium text-zinc-200">
+          {formatMoney(amount)}
+        </p>
+        <p className="text-xs text-zinc-500">
+          {count} upsell{count === 1 ? '' : 's'}
+        </p>
+      </div>
+    );
+  };
+
   const closerRows = closers.map((row) => ({
     key: String(row.userId),
-    numeric: [false, true, true, true, true, false],
+    numeric: [false, true, true, true, true, true, false],
     cells: [
       row.fullName || row.username || '—',
       row.salesClosed ?? 0,
       formatMoney(row.revenue),
+      formatUpsellCell(row),
       ...targetCells(row),
     ],
   }));
@@ -327,6 +347,7 @@ export default function SalesDepartmentPage() {
     'Closer Name',
     'Sales Closed',
     'Revenue',
+    'Upsell',
     'Target Assigned',
     'Target Achieved',
     'Target Progress',

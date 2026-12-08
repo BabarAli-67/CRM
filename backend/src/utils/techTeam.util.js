@@ -85,23 +85,71 @@ export const isExpiredClient = (lead) =>
   String(lead?.handover?.clientStatus || lead?.clientStatus || '') ===
   'Expired';
 
-/** True when the client brief indicates GMB and/or SEO work. */
+/**
+ * True when the client/project actually has GMB or SEO service selected/enabled.
+ * Do not treat gmbLink / ops status alone as requiring an SEO Expert.
+ */
 export const leadIndicatesGmbOrSeo = (lead) => {
-  const offered = String(lead?.servicesOffered || '').toLowerCase();
-  const areas = String(lead?.serviceAreas || '').toLowerCase();
-  const blob = `${offered} ${areas}`;
+  const scope = Array.isArray(lead?.handover?.serviceScope?.selected)
+    ? lead.handover.serviceScope.selected
+    : [];
   if (
-    /\bgmb\b/.test(blob) ||
-    blob.includes('google my business') ||
-    blob.includes('google business') ||
-    /\bseo\b/.test(blob) ||
-    blob.includes('search engine')
+    scope.some((s) => {
+      const v = String(s || '').trim().toLowerCase();
+      return v === 'seo' || v === 'gmb' || v === 'gmp';
+    })
   ) {
     return true;
   }
-  if (String(lead?.gmbLink || '').trim()) return true;
-  const gmbOps = lead?.handover?.gmbOpsStatus;
-  if (gmbOps && gmbOps !== 'Not Applicable') return true;
+
+  const serviceBlob = [
+    lead?.servicesOffered,
+    lead?.clientServices,
+  ]
+    .map((v) => String(v || '').toLowerCase())
+    .join(' ');
+  if (
+    /\bgmb\b/.test(serviceBlob) ||
+    /\bgmp\b/.test(serviceBlob) ||
+    serviceBlob.includes('google my business') ||
+    serviceBlob.includes('google business') ||
+    /\bseo\b/.test(serviceBlob) ||
+    serviceBlob.includes('search engine optimization') ||
+    serviceBlob.includes('website seo') ||
+    serviceBlob.includes('web seo')
+  ) {
+    return true;
+  }
+
+  const ledger = Array.isArray(lead?.handover?.upsellLedger)
+    ? lead.handover.upsellLedger
+    : [];
+  for (const row of ledger) {
+    const rowBlob = `${row?.service || ''} ${row?.title || ''} ${
+      row?.serviceOther || ''
+    }`.toLowerCase();
+    if (
+      rowBlob.includes('seo') ||
+      /\bgmb\b/.test(rowBlob) ||
+      /\bgmp\b/.test(rowBlob) ||
+      rowBlob.includes('google my business')
+    ) {
+      return true;
+    }
+  }
+
+  const upscale = lead?.handover?.upscale;
+  if (upscale?.enabled) {
+    const upBlob = String(upscale.itemName || '').toLowerCase();
+    if (
+      /\bseo\b/.test(upBlob) ||
+      /\bgmb\b/.test(upBlob) ||
+      /\bgmp\b/.test(upBlob)
+    ) {
+      return true;
+    }
+  }
+
   return false;
 };
 
@@ -353,6 +401,14 @@ export const toTechSafeClient = (lead) => {
         obj.handover?.keywordsRankedConfirmation || null,
       gmbOpsStatus: obj.handover?.gmbOpsStatus || null,
       websiteSeoOpsStatus: obj.handover?.websiteSeoOpsStatus || null,
+      serviceScope: obj.handover?.serviceScope
+        ? {
+            selected: Array.isArray(obj.handover.serviceScope.selected)
+              ? obj.handover.serviceScope.selected
+              : [],
+            otherNote: obj.handover.serviceScope.otherNote || null,
+          }
+        : undefined,
       projectNumber,
       onboardedAt: obj.handover?.onboardedAt || null,
       assignedAt: obj.handover?.assignedAt || null,

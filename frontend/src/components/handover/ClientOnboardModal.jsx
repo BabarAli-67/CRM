@@ -125,7 +125,11 @@ export default function ClientOnboardModal({ open, lead, onClose, onSuccess }) {
       setError('Payment offered must be a valid non-negative number.');
       return;
     }
-    const paymentReceived = Number(form.paymentReceived.trim() || '0');
+    if (String(form.paymentReceived).trim() === '') {
+      setError('Payment Received is required.');
+      return;
+    }
+    const paymentReceived = Number(form.paymentReceived.trim());
     if (Number.isNaN(paymentReceived) || paymentReceived < 0) {
       setError('Payment received must be a valid non-negative number.');
       return;
@@ -208,15 +212,19 @@ export default function ClientOnboardModal({ open, lead, onClose, onSuccess }) {
               />
             </label>
             <label className={labelClass}>
-              <span>Payment Received</span>
+              <span>
+                Payment Received <span className="text-[#FF4B26]">*</span>
+              </span>
               <input
                 type="number"
                 min="0"
                 step="0.01"
+                required
                 value={form.paymentReceived}
                 onChange={setField('paymentReceived')}
                 className={fieldClass}
                 placeholder="0"
+                aria-required="true"
               />
             </label>
             <label className={labelClass}>

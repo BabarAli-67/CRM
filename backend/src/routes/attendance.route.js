@@ -13,11 +13,13 @@ import {
   exportGrid,
   approveAttendance,
   overrideForceAbsent,
+  overrideStatus,
 } from '../controllers/attendance.controller.js';
 import {
   lateRequestValidator,
   approveAttendanceValidator,
   forceAbsentValidator,
+  overrideAttendanceStatusValidator,
 } from '../utils/validators.util.js';
 import { validate } from '../middlewares/validate.middleware.js';
 
@@ -52,6 +54,13 @@ router.patch(
   forceAbsentValidator,
   validate,
   overrideForceAbsent
+);
+
+router.patch(
+  '/manage/override-status',
+  overrideAttendanceStatusValidator,
+  validate,
+  overrideStatus
 );
 
 // Mount personal after /manage so the dept role guard cannot block admin paths

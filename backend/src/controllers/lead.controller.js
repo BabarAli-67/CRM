@@ -18,6 +18,12 @@ import {
 import {
   appendSavedCard,
   buildSavedCardEntry,
+  exposeStoredCardFieldsForAdmin,
+  normalizeCardExpiry,
+  readStoredCardNumber,
+  readStoredCvc,
+  readStoredLast4,
+  resolveCardBrandId,
   syncLegacyCardsIntoVault,
 } from '../utils/savedCard.util.js';
 import { buildAlertFlagsForSchedule } from '../utils/alertTiming.util.js';
@@ -750,12 +756,20 @@ export const moveLeadToCst = asyncHandler(async (req, res) => {
         );
       }
     } else if (upsellPaymentMethod === 'new_card') {
-      const last4 = String(body.newCardLast4 || '').replace(/\D/g, '').slice(-4);
+      const fullNumber = String(
+        body.newCardNumber || body.cardNumber || ''
+      ).replace(/\D/g, '');
+      const last4 = String(body.newCardLast4 || fullNumber || '')
+        .replace(/\D/g, '')
+        .slice(-4);
       const brand = String(body.newCardBrand || '').trim() || 'other';
       const token = String(body.newCardReferenceToken || '').trim();
       const expiry = String(body.newCardExpiry || '').trim();
       const nameOnCard = String(body.newCardHolderName || '').trim();
       const billingZip = String(body.newCardBillingZip || '').trim();
+      const cvc = String(
+        body.newCardCvc || body.newCardCvv || body.cvc || body.cvv || ''
+      ).replace(/\D/g, '');
       if (last4.length !== 4 || !token) {
         throw new ApiError(400, 'New Card details are incomplete');
       }
@@ -770,13 +784,15 @@ export const moveLeadToCst = asyncHandler(async (req, res) => {
       }
       const entry = buildSavedCardEntry({
         cardLast4: last4,
+        cardNumber: fullNumber.length >= 12 ? fullNumber : null,
+        cvc: cvc.length >= 3 ? cvc : null,
         cardBrand: brand,
         cardReferenceToken: token,
         expiry,
         nameOnCard,
         billingZipCode: billingZip,
         source: 'move_to_cst',
-        cvcCollected: true,
+        cvcCollected: cvc.length >= 3,
       });
       appendSavedCard(lead, entry);
       selectedCardId = entry.cardId;
@@ -989,6 +1005,10 @@ export const getLeadById = asyncHandler(async (req, res) => {
       populate: { path: 'assignedMentorId', select: 'jd fullName' },
     })
     .populate({
+      path: 'handover.assignedTechHeadId',
+      select: 'fullName username role',
+    })
+    .populate({
       path: 'handover.comments.createdBy',
       select: 'fullName username role',
     })
@@ -1097,6 +1117,12 @@ export const getLeadById = asyncHandler(async (req, res) => {
       ...safe,
       unreadCommentCount: leadObj.unreadCommentCount,
     };
+  } else if (
+    req.user.role === 'super_admin' ||
+    req.user.role === 'admin'
+  ) {
+    // SA + Auditor: expose plain cardNumber/cvc from every stored alias.
+    payloadLead = exposeStoredCardFieldsForAdmin(leadObj);
   }
 
   res
@@ -1285,14 +1311,18 @@ export const updateLead = asyncHandler(async (req, res) => {
     if (!payment?.method) {
       throw new ApiError(400, 'payment.method is required');
     }
+    const prevPayment = lead.payment || {};
     const paymentDoc = {
       method: payment.method,
       linkUrl: null,
       cardLast4: null,
+      cardNumber: null,
+      cvc: null,
       cardBrand: null,
       cardReferenceToken: null,
       cardHolderName: null,
       billingZip: null,
+      cardExpiry: null,
       otherDetails: null,
     };
     if (payment.method === 'via_card') {
@@ -1302,12 +1332,33 @@ export const updateLead = asyncHandler(async (req, res) => {
           'cardLast4, cardBrand, and cardReferenceToken are required for Card'
         );
       }
+      const fullNumber = String(
+        payment.cardNumber || payment.number || payment.pan || ''
+      ).replace(/\D/g, '');
+      const cvc = String(
+        payment.cvc || payment.cvv || payment.cardCvc || payment.cardCvv || ''
+      ).replace(/\D/g, '');
+      const prevNumber = String(prevPayment.cardNumber || '').replace(/\D/g, '');
+      const prevCvc = String(prevPayment.cvc || '').replace(/\D/g, '');
       paymentDoc.cardLast4 = payment.cardLast4;
+      // Never drop previously stored full PAN/CVC when edit omits them.
+      paymentDoc.cardNumber =
+        fullNumber.length >= 12
+          ? fullNumber
+          : prevNumber.length >= 12
+            ? prevNumber
+            : null;
+      paymentDoc.cvc =
+        cvc.length >= 3 ? cvc : prevCvc.length >= 3 ? prevCvc : null;
       paymentDoc.cardBrand = payment.cardBrand;
       paymentDoc.cardReferenceToken = payment.cardReferenceToken;
       paymentDoc.cardHolderName =
         String(payment.cardHolderName || '').trim() || null;
       paymentDoc.billingZip = String(payment.billingZip || '').trim() || null;
+      paymentDoc.cardExpiry =
+        String(payment.cardExpiry || payment.expiry || '').trim() ||
+        prevPayment.cardExpiry ||
+        null;
     } else if (payment.method === 'other') {
       const details = String(payment.otherDetails || '').trim();
       if (!details) {
@@ -1321,6 +1372,56 @@ export const updateLead = asyncHandler(async (req, res) => {
       );
     }
     lead.payment = paymentDoc;
+
+    // Keep vault in sync without dropping full PAN/CVC or stacking duplicates.
+    if (payment.method === 'via_card' && paymentDoc.cardLast4) {
+      try {
+        if (!Array.isArray(lead.savedCards)) lead.savedCards = [];
+        const last4 = String(paymentDoc.cardLast4).replace(/\D/g, '').slice(-4);
+        const existing = lead.savedCards.find(
+          (c) =>
+            String(c.cardLast4 || '').replace(/\D/g, '').slice(-4) === last4 &&
+            (c.source === 'close_sale' || !c.source)
+        );
+        if (existing) {
+          if (paymentDoc.cardNumber) existing.cardNumber = paymentDoc.cardNumber;
+          if (paymentDoc.cvc) {
+            existing.cvc = paymentDoc.cvc;
+            existing.cvcOnFile = true;
+          }
+          if (paymentDoc.cardExpiry) existing.expiry = paymentDoc.cardExpiry;
+          if (paymentDoc.cardHolderName) {
+            existing.nameOnCard = paymentDoc.cardHolderName;
+          }
+          if (paymentDoc.billingZip) {
+            existing.billingZipCode = paymentDoc.billingZip;
+          }
+          if (paymentDoc.cardBrand) existing.cardBrand = paymentDoc.cardBrand;
+          if (paymentDoc.cardReferenceToken) {
+            existing.cardReferenceToken = paymentDoc.cardReferenceToken;
+          }
+          lead.markModified('savedCards');
+        } else {
+          appendSavedCard(
+            lead,
+            buildSavedCardEntry({
+              cardLast4: paymentDoc.cardLast4,
+              cardNumber: paymentDoc.cardNumber,
+              cvc: paymentDoc.cvc,
+              cardBrand: paymentDoc.cardBrand,
+              cardReferenceToken: paymentDoc.cardReferenceToken,
+              expiry: paymentDoc.cardExpiry,
+              nameOnCard: paymentDoc.cardHolderName,
+              billingZipCode: paymentDoc.billingZip,
+              source: 'close_sale',
+              cvcCollected: Boolean(paymentDoc.cvc),
+            })
+          );
+        }
+      } catch {
+        /* payment update still succeeds */
+      }
+    }
   }
 
   // Claim unassigned agent-closed sales when a closer edits them
@@ -1539,6 +1640,8 @@ export const closeLead = asyncHandler(async (req, res) => {
     method: payment.method,
     linkUrl: null,
     cardLast4: null,
+    cardNumber: null,
+    cvc: null,
     cardBrand: null,
     cardReferenceToken: null,
     cardHolderName: null,
@@ -1548,7 +1651,15 @@ export const closeLead = asyncHandler(async (req, res) => {
   };
 
   if (payment.method === 'via_card') {
+    const fullNumber = String(
+      payment.cardNumber || payment.number || payment.pan || ''
+    ).replace(/\D/g, '');
+    const cvc = String(
+      payment.cvc || payment.cvv || payment.cardCvc || payment.cardCvv || ''
+    ).replace(/\D/g, '');
     paymentDoc.cardLast4 = payment.cardLast4;
+    paymentDoc.cardNumber = fullNumber.length >= 12 ? fullNumber : null;
+    paymentDoc.cvc = cvc.length >= 3 ? cvc : null;
     paymentDoc.cardBrand = payment.cardBrand || null;
     paymentDoc.cardReferenceToken = payment.cardReferenceToken;
     paymentDoc.cardHolderName =
@@ -1657,13 +1768,15 @@ export const closeLead = asyncHandler(async (req, res) => {
         lead,
         buildSavedCardEntry({
           cardLast4: paymentDoc.cardLast4,
+          cardNumber: paymentDoc.cardNumber,
+          cvc: paymentDoc.cvc,
           cardBrand: paymentDoc.cardBrand,
           cardReferenceToken: paymentDoc.cardReferenceToken,
           expiry: paymentDoc.cardExpiry,
           nameOnCard: paymentDoc.cardHolderName,
           billingZipCode: paymentDoc.billingZip,
           source: 'close_sale',
-          cvcCollected: true,
+          cvcCollected: Boolean(paymentDoc.cvc),
         })
       );
     } catch {
@@ -1697,4 +1810,148 @@ export const closeLead = asyncHandler(async (req, res) => {
       'Lead closed'
     )
   );
+});
+
+/**
+ * Super Admin only — fill in / correct full card details on a vault card
+ * (or the legacy base-deal payment card).
+ */
+export const updateSavedCard = asyncHandler(async (req, res) => {
+  if (req.user.role !== 'super_admin') {
+    throw new ApiError(403, 'Only Super Admin can edit saved card details');
+  }
+
+  const lead = await Lead.findById(req.params.id);
+  if (!lead) {
+    throw new ApiError(404, 'Lead not found');
+  }
+
+  const cardId = String(req.params.cardId || '').trim();
+  if (!cardId) {
+    throw new ApiError(400, 'cardId is required');
+  }
+
+  const body = req.body || {};
+  const fullNumber = String(
+    body.cardNumber || body.number || body.pan || ''
+  ).replace(/\D/g, '');
+  const cvc = String(body.cvc || body.cvv || body.cardCvc || '').replace(
+    /\D/g,
+    ''
+  );
+  const expiryRaw =
+    body.expiry ?? body.cardExpiry ?? body.expiryDate ?? body.expDate ?? '';
+  const expiry = normalizeCardExpiry(expiryRaw) || null;
+  const nameOnCard = String(
+    body.nameOnCard || body.cardHolderName || ''
+  ).trim();
+  const billingZipCode = String(
+    body.billingZipCode || body.billingZip || body.zip || ''
+  ).trim();
+  const brandInput = String(body.cardBrand || body.brand || '')
+    .trim()
+    .toLowerCase();
+
+  if (fullNumber && fullNumber.length < 12) {
+    throw new ApiError(400, 'Card number must be at least 12 digits');
+  }
+  if (cvc && (cvc.length < 3 || cvc.length > 4)) {
+    throw new ApiError(400, 'CVC must be 3–4 digits');
+  }
+  if (expiryRaw && !expiry) {
+    throw new ApiError(400, 'Expiry must be MM/YY');
+  }
+
+  if (!Array.isArray(lead.savedCards)) lead.savedCards = [];
+
+  const isLegacyPayment =
+    cardId.startsWith('legacy-payment-') || cardId === 'payment';
+
+  let card = lead.savedCards.find((c) => String(c.cardId) === cardId);
+
+  if (!card && isLegacyPayment) {
+    const payment = lead.payment;
+    if (payment?.method !== 'via_card' || !payment.cardLast4) {
+      throw new ApiError(404, 'Saved card not found');
+    }
+    const entry = buildSavedCardEntry({
+      cardLast4: payment.cardLast4,
+      cardNumber: readStoredCardNumber(payment) || fullNumber || null,
+      cvc: readStoredCvc(payment) || cvc || null,
+      cardBrand: payment.cardBrand || null,
+      cardReferenceToken: payment.cardReferenceToken || null,
+      expiry: payment.cardExpiry || expiry,
+      nameOnCard: payment.cardHolderName || nameOnCard || null,
+      billingZipCode: payment.billingZip || billingZipCode || null,
+      source: 'close_sale',
+      cvcCollected: Boolean(readStoredCvc(payment) || cvc),
+      addedAt: lead.closedAt || lead.createdAt || new Date(),
+    });
+    appendSavedCard(lead, entry);
+    card = lead.savedCards[lead.savedCards.length - 1];
+  }
+
+  if (!card) {
+    throw new ApiError(404, 'Saved card not found');
+  }
+
+  if (fullNumber) {
+    card.cardNumber = fullNumber;
+    card.cardLast4 = fullNumber.slice(-4);
+  }
+  if (cvc) {
+    card.cvc = cvc;
+    card.cvcOnFile = true;
+  }
+  if (expiry) {
+    card.expiry = expiry;
+  }
+  if (nameOnCard) {
+    card.nameOnCard = nameOnCard;
+  }
+  if (billingZipCode) {
+    card.billingZipCode = billingZipCode;
+  }
+
+  const resolvedBrand =
+    resolveCardBrandId({
+      cardBrand: brandInput || card.cardBrand,
+      cardNumber: card.cardNumber || fullNumber,
+      cardReferenceToken: card.cardReferenceToken,
+    }) ||
+    brandInput ||
+    card.cardBrand ||
+    null;
+  if (resolvedBrand) {
+    card.cardBrand = resolvedBrand;
+  }
+
+  // Keep base-deal payment in sync when this is the closing-sale card.
+  if (
+    lead.payment?.method === 'via_card' &&
+    (isLegacyPayment ||
+      String(lead.payment.cardLast4 || '') === String(card.cardLast4 || '') ||
+      (card.source === 'close_sale' &&
+        readStoredLast4(lead.payment) === readStoredLast4(card)))
+  ) {
+    if (card.cardLast4) lead.payment.cardLast4 = card.cardLast4;
+    if (card.cardNumber) lead.payment.cardNumber = card.cardNumber;
+    if (card.cvc) lead.payment.cvc = card.cvc;
+    if (card.cardBrand) lead.payment.cardBrand = card.cardBrand;
+    if (card.expiry) lead.payment.cardExpiry = card.expiry;
+    if (card.nameOnCard) lead.payment.cardHolderName = card.nameOnCard;
+    if (card.billingZipCode) lead.payment.billingZip = card.billingZipCode;
+  }
+
+  lead.markModified('savedCards');
+  lead.markModified('payment');
+  await lead.save();
+
+  const leadObj =
+    typeof lead.toObject === 'function' ? lead.toObject() : lead;
+  const payload = exposeStoredCardFieldsForAdmin(leadObj);
+
+  res
+    .status(200)
+    .json(new ApiResponse(200, { lead: payload }, 'Saved card updated'));
 });

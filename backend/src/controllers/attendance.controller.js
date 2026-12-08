@@ -12,6 +12,7 @@ import {
   getPendingLateRequests,
   approveLateRequest,
   forceAbsent,
+  overrideAttendanceStatus,
   getMyHistory,
   getAttendanceGrid,
 } from '../services/attendance.service.js';
@@ -190,4 +191,30 @@ export const overrideForceAbsent = asyncHandler(async (req, res) => {
         'Employee marked absent by Super Admin override'
       )
     );
+});
+
+export const overrideStatus = asyncHandler(async (req, res) => {
+  if (req.user?.role !== 'super_admin') {
+    throw new ApiError(
+      403,
+      'Forbidden: Only Super Admin can override attendance status'
+    );
+  }
+
+  const { userId, shiftDate, status, reason } = req.body || {};
+  const attendance = await overrideAttendanceStatus({
+    userId,
+    shiftDate,
+    status,
+    reason,
+    approverId: req.user._id,
+  });
+
+  res.status(200).json(
+    new ApiResponse(
+      200,
+      { attendance },
+      `Attendance overridden to ${status}`
+    )
+  );
 });

@@ -7,7 +7,6 @@ import {
 import { formatLateDuration } from '../utils/formatLateDuration.util.js';
 import AdminTableScroll from './admin/AdminTableScroll.jsx';
 import {
-  ADMIN_BTN_PRIMARY,
   ADMIN_CARD,
   ADMIN_ROW,
   ADMIN_THEAD,
@@ -163,7 +162,7 @@ export default function LateRequestsQueue({ readOnly = false }) {
                                 decision: 'present',
                               })
                             }
-                            className={ADMIN_BTN_PRIMARY}
+                            className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 font-display text-sm font-semibold text-white shadow-lg shadow-emerald-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             Approve &amp; Mark Present
                           </button>
