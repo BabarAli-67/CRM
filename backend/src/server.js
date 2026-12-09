@@ -6,6 +6,7 @@ import env from './config/env.config.js';
 import seedAdmin from './seeders/seedAdmin.js';
 import runAutoCheckoutSweep from './jobs/autoCheckout.job.js';
 import runLeadEscalationSweep from './jobs/leadEscalation.job.js';
+import runGoogleSheetsSyncJob from './jobs/googleSheetsSync.job.js';
 import initSocketServer from './sockets/socket.server.js';
 import { backfillTechProjectNumbers } from './utils/projectNumber.util.js';
 
@@ -42,6 +43,15 @@ const startServer = async () => {
           console.error('Lead escalation sweep failed:', error);
         }
       });
+
+      // Daily Mongo → Google Sheets exact mirror (also triggerable via cron endpoint)
+      cron.schedule(
+        '0 2 * * *',
+        async () => {
+          await runGoogleSheetsSyncJob('node-cron-24h');
+        },
+        { timezone: 'Asia/Karachi' }
+      );
     });
   } catch (error) {
     console.error(error.message);

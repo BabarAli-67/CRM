@@ -18,6 +18,7 @@ import reportRoutes from './routes/report.routes.js';
 import userRoutes from './routes/user.routes.js';
 import chatRoutes from './routes/chat.route.js';
 import mockupRoutes from './routes/mockup.routes.js';
+import cronRoutes from './routes/cron.routes.js';
 
 const app = express();
 
@@ -78,6 +79,7 @@ app.use('/api/v1/reports', reportRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/chat', chatRoutes);
 app.use('/api/v1/mockups', mockupRoutes);
+app.use('/api/v1/cron', cronRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

@@ -22,6 +22,16 @@ const env = cleanEnv(process.env, {
   TECH_HEAD_EMAIL: str({ default: '' }),
   TECH_HEAD_PASSWORD: str(),
   CORS_ORIGIN: str(),
+  /**
+   * Google Sheets sync (optional — skipped when blank).
+   * Share the target spreadsheet with GOOGLE_SERVICE_ACCOUNT_EMAIL as Editor.
+   * Private key: paste PEM with literal \n newlines if needed.
+   */
+  GOOGLE_SHEETS_SPREADSHEET_ID: str({ default: '' }),
+  GOOGLE_SERVICE_ACCOUNT_EMAIL: str({ default: '' }),
+  GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: str({ default: '' }),
+  /** Shared secret for Render / external cron: X-Cron-Key or ?key= */
+  GOOGLE_SHEETS_CRON_SECRET: str({ default: '' }),
 });
 
 export default env;

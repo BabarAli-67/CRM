@@ -12,6 +12,7 @@ import {
   deleteUser,
 } from '../controllers/admin.controller.js';
 import { getAdminCallbacks } from '../controllers/callback.controller.js';
+import { triggerGoogleSheetsSync } from '../controllers/googleSheetsSync.controller.js';
 import { approveUserValidator, updateUserValidator } from '../utils/validators.util.js';
 import { validate } from '../middlewares/validate.middleware.js';
 
@@ -20,6 +21,7 @@ const router = Router();
 router.use(protect, restrictTo('super_admin'), blockReadOnlyAdmin);
 
 router.get('/callbacks', getAdminCallbacks);
+router.post('/google-sheets-sync', triggerGoogleSheetsSync);
 
 router.get('/users/pending', getPendingUsers);
 router.post('/users', restrictTo('super_admin'), createUser);
