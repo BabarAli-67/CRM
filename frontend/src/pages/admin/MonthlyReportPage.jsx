@@ -7,8 +7,10 @@ import AdminTableScroll from '../../components/admin/AdminTableScroll.jsx';
 import {
   ADMIN_BTN_PRIMARY,
   ADMIN_CARD,
+  ADMIN_DEPT_BADGE,
   ADMIN_INPUT,
   ADMIN_ROW,
+  ADMIN_SECTION_TITLE,
   ADMIN_THEAD,
 } from '../../components/adminBrand.js';
 
@@ -260,7 +262,10 @@ function formatAmount(value) {
 function ReportTable({ title, columns, rows, empty }) {
   return (
     <section className="space-y-3">
-      <h2 className="font-display text-lg font-semibold text-white">{title}</h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={ADMIN_DEPT_BADGE.pipeline}>Reports</span>
+        <h2 className={ADMIN_SECTION_TITLE}>{title}</h2>
+      </div>
       <AdminTableScroll>
         {rows.length === 0 ? (
           <p className="py-8 text-center text-sm text-zinc-500">{empty}</p>

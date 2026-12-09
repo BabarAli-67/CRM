@@ -26,7 +26,10 @@ import {
   ADMIN_BTN_GHOST,
   ADMIN_BTN_PRIMARY,
   ADMIN_CARD,
+  ADMIN_DEPT_BADGE,
+  ADMIN_METRIC_LABEL,
   ADMIN_ROW,
+  ADMIN_SECTION_TITLE_PIPELINE,
   ADMIN_THEAD,
 } from '../../components/adminBrand.js';
 
@@ -79,12 +82,8 @@ const TECH_LIVE_STATUSES = ['assigned', 'in_progress', 'ongoing_seo', 'completed
 function SummaryCard({ label, value, hint }) {
   return (
     <div className={ADMIN_CARD}>
-      <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-        {label}
-      </p>
-      <p className="mt-2 font-display text-3xl font-semibold text-white">
-        {value}
-      </p>
+      <p className={ADMIN_METRIC_LABEL}>{label}</p>
+      <p className="mt-2 font-display text-3xl font-bold text-white">{value}</p>
       {hint ? <p className="mt-1 text-xs text-zinc-500">{hint}</p> : null}
     </div>
   );
@@ -466,6 +465,15 @@ function LoadingOrError({ isLoading, isError, error, empty, children, rows }) {
   return children;
 }
 
+function PipelineSectionHeading({ children }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className={ADMIN_DEPT_BADGE.pipeline}>Pipeline</span>
+      <h2 className={ADMIN_SECTION_TITLE_PIPELINE}>{children}</h2>
+    </div>
+  );
+}
+
 function CallbacksPanel({ query }) {
   const rows = query.data || [];
   const limited = useLimitedList(rows, {
@@ -474,6 +482,7 @@ function CallbacksPanel({ query }) {
   });
   return (
     <div className="space-y-3">
+      <PipelineSectionHeading>Callbacks</PipelineSectionHeading>
       <AdminTableScroll>
         <LoadingOrError
           isLoading={query.isLoading}
@@ -540,6 +549,7 @@ function ActiveLeadsPanel({ leads, isLoading, isError, error, onViewDetails }) {
 
   return (
     <div className="space-y-3">
+      <PipelineSectionHeading>Active Leads</PipelineSectionHeading>
       <AdminTableScroll>
         <LoadingOrError
           isLoading={isLoading}
@@ -616,6 +626,7 @@ function ClosedSalesPanel({
   });
   return (
     <section className="space-y-3">
+      <PipelineSectionHeading>Closed Sales</PipelineSectionHeading>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="text-sm text-zinc-400">
           {formatPktMonthLabel(month)} (PKT)
@@ -714,6 +725,7 @@ function HandoverPanel({ query, canWrite, onOverride, onViewDetails }) {
   });
   return (
     <div className="space-y-3">
+      <PipelineSectionHeading>Handover / CST Review</PipelineSectionHeading>
       <AdminTableScroll>
         <LoadingOrError
           isLoading={query.isLoading}
@@ -794,6 +806,7 @@ function TechProjectsPanel({
   });
   return (
     <div className="space-y-3">
+      <PipelineSectionHeading>Tech Projects</PipelineSectionHeading>
       <AdminTableScroll>
         <LoadingOrError
           isLoading={isLoading}

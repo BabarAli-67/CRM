@@ -33,6 +33,9 @@ function resolveAdminTitle(pathname, search, overrideTitle) {
   if (overrideTitle) return overrideTitle;
   if (pathname.startsWith('/admin/performance')) return 'Performance';
   if (pathname.startsWith('/admin/departments/sales')) return 'Sales';
+  if (pathname.startsWith('/admin/departments/tech/person/')) {
+    return 'Tech Person';
+  }
   if (pathname.startsWith('/admin/departments/tech')) return 'Tech';
   if (pathname.startsWith('/admin/departments/cst')) return 'CST';
   if (pathname.startsWith('/admin/pipeline')) return 'Pipeline';

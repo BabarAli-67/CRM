@@ -20,11 +20,45 @@ export const ADMIN_BTN_GHOST =
 export const ADMIN_TABLE_WRAP =
   'rounded-2xl border border-white/[0.07] bg-[#131518]/90 shadow-2xl backdrop-blur-md';
 
+/** High-contrast table headers — bold + warm accent on dark UI */
 export const ADMIN_THEAD =
-  'border-b border-white/[0.07] bg-white/[0.02] font-display text-xs uppercase tracking-wide text-zinc-400';
+  'border-b border-[#FF4B26]/25 bg-[#FF4B26]/[0.07] font-display text-xs font-bold uppercase tracking-wider text-[#FFB39A]';
 
 export const ADMIN_ROW =
   'border-b border-white/[0.05] transition hover:bg-white/[0.03] last:border-b-0';
+
+/** Section / metric hierarchy accents (department-tinted left rail) */
+export const ADMIN_SECTION_TITLE =
+  'font-display text-lg font-bold tracking-tight text-white border-l-[3px] border-[#FF4B26] pl-3';
+
+export const ADMIN_SECTION_TITLE_SALES =
+  'font-display text-lg font-bold tracking-tight text-white border-l-[3px] border-[#FF4B26] pl-3';
+
+export const ADMIN_SECTION_TITLE_CST =
+  'font-display text-lg font-bold tracking-tight text-white border-l-[3px] border-cyan-400 pl-3';
+
+export const ADMIN_SECTION_TITLE_TECH =
+  'font-display text-lg font-bold tracking-tight text-white border-l-[3px] border-emerald-400 pl-3';
+
+export const ADMIN_SECTION_TITLE_PIPELINE =
+  'font-display text-lg font-bold tracking-tight text-white border-l-[3px] border-amber-400 pl-3';
+
+export const ADMIN_SECTION_TITLE_PERF =
+  'font-display text-lg font-bold tracking-tight text-white border-l-[3px] border-sky-400 pl-3';
+
+export const ADMIN_METRIC_LABEL =
+  'text-xs font-bold uppercase tracking-wide text-[#FF8F6B]';
+
+export const ADMIN_DEPT_BADGE = {
+  sales:
+    'inline-flex items-center rounded-md border border-[#FF4B26]/40 bg-[#FF4B26]/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-[#FFB39A]',
+  cst: 'inline-flex items-center rounded-md border border-cyan-400/40 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-cyan-300',
+  tech: 'inline-flex items-center rounded-md border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-emerald-300',
+  pipeline:
+    'inline-flex items-center rounded-md border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-amber-300',
+  performance:
+    'inline-flex items-center rounded-md border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-sky-300',
+};
 
 export const ROLE_PILL =
   'inline-flex items-center rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-xs font-medium text-zinc-200';

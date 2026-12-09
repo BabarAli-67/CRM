@@ -225,13 +225,52 @@ export const uploadMonthlyReport = async (
   return response.data.data.lead;
 };
 
-/** Fetch monthly report PDF blob (auth). */
+/** Fetch monthly report PDF blob (auth). Throws with a clear message on API errors. */
 export const fetchMonthlyReportBlob = async (leadId, filename) => {
-  const response = await api.get(
-    `/handover/${leadId}/monthly-reports/${filename}`,
-    { responseType: 'blob' }
-  );
-  return response.data;
+  if (!leadId || !filename) {
+    throw new Error('Report file URL or data is missing.');
+  }
+
+  try {
+    const response = await api.get(
+      `/handover/${leadId}/monthly-reports/${encodeURIComponent(filename)}`,
+      { responseType: 'blob' }
+    );
+    const blob = response.data;
+    const type = String(blob?.type || '').toLowerCase();
+    if (type.includes('json') || type.startsWith('text/')) {
+      let message = 'Failed to load monthly report PDF.';
+      try {
+        const parsed = JSON.parse(await blob.text());
+        if (parsed?.message) message = String(parsed.message);
+      } catch {
+        // ignore
+      }
+      throw new Error(message);
+    }
+    if (!(blob instanceof Blob) || blob.size === 0) {
+      throw new Error('PDF file is empty or missing.');
+    }
+    return type.includes('pdf')
+      ? blob
+      : new Blob([blob], { type: 'application/pdf' });
+  } catch (err) {
+    if (err instanceof Error && !err.response) throw err;
+    const data = err?.response?.data;
+    if (data instanceof Blob) {
+      try {
+        const parsed = JSON.parse(await data.text());
+        if (parsed?.message) throw new Error(String(parsed.message));
+      } catch (inner) {
+        if (inner instanceof Error && inner.message) throw inner;
+      }
+    }
+    throw new Error(
+      err?.response?.data?.message ||
+        err?.message ||
+        'Failed to load monthly report PDF.'
+    );
+  }
 };
 
 export const assignHandover = async (leadId, payload) => {

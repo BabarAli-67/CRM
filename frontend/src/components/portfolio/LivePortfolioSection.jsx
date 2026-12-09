@@ -5,6 +5,12 @@ import {
   saveLivePortfolio,
   uploadMonthlyReport,
 } from '../../services/handover.service.js';
+import {
+  blobFromInlineSource,
+  openOrDownloadPdfBlob,
+  resolveInlineReportSource,
+  sanitizePdfFilename,
+} from '../../utils/monthlyReportPdf.util.js';
 
 const fieldClass =
   'w-full rounded-xl border border-zinc-700 bg-zinc-950/60 px-4 py-2.5 text-sm text-white outline-none transition focus:border-orange-500/50 focus:ring-2 focus:ring-orange-500/20';
@@ -242,23 +248,37 @@ export default function LivePortfolioSection({
   };
 
   const openReport = async (report, { download = false } = {}) => {
+    const previewWindow = download
+      ? null
+      : window.open('about:blank', '_blank');
     try {
-      const blob = await fetchMonthlyReportBlob(
-        leadId,
-        report.storedFilename
-      );
-      const url = URL.createObjectURL(blob);
-      if (download) {
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = report.originalName || `${report.title}.pdf`;
-        a.click();
-      } else {
-        window.open(url, '_blank', 'noopener,noreferrer');
+      const downloadName = sanitizePdfFilename(report);
+      const inlineSource = resolveInlineReportSource(report);
+      let blob = null;
+
+      if (inlineSource) {
+        try {
+          blob = await blobFromInlineSource(inlineSource);
+        } catch {
+          blob = null;
+        }
       }
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+
+      if (!blob) {
+        blob = await fetchMonthlyReportBlob(leadId, report.storedFilename);
+      }
+
+      await openOrDownloadPdfBlob({
+        blob,
+        filename: downloadName,
+        download,
+        previewWindow,
+      });
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to open PDF.');
+      if (previewWindow && !previewWindow.closed) previewWindow.close();
+      setError(
+        err?.message || err?.response?.data?.message || 'Failed to open PDF.'
+      );
     }
   };
 

@@ -280,7 +280,7 @@ router.post(
 
 router.get(
   '/:id/monthly-reports/:filename',
-  restrictTo('cst_manager', 'tech_team', 'super_admin', 'admin'),
+  restrictTo('cst_manager', 'tech_team', 'tech_head', 'super_admin', 'admin'),
   serveMonthlyReport
 );
 

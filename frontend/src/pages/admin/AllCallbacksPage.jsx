@@ -9,6 +9,7 @@ import {
   ADMIN_BTN_PRIMARY,
   ADMIN_CARD,
   ADMIN_INPUT,
+  ADMIN_METRIC_LABEL,
   ADMIN_ROW,
   ADMIN_THEAD,
 } from '../../components/adminBrand.js';
@@ -482,10 +483,8 @@ function MetricCard({ label, value, hint, tone }) {
 
   return (
     <div className={ADMIN_CARD}>
-      <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-        {label}
-      </p>
-      <p className={`mt-2 font-display text-3xl font-semibold ${valueClass}`}>
+      <p className={ADMIN_METRIC_LABEL}>{label}</p>
+      <p className={`mt-2 font-display text-3xl font-bold ${valueClass}`}>
         {value}
       </p>
       {hint ? <p className="mt-1 text-xs text-zinc-500">{hint}</p> : null}

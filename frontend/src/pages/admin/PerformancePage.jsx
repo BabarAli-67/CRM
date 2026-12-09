@@ -8,8 +8,10 @@ import {
   ADMIN_BTN_GHOST,
   ADMIN_BTN_PRIMARY,
   ADMIN_CARD,
+  ADMIN_DEPT_BADGE,
   ADMIN_INPUT,
   ADMIN_ROW,
+  ADMIN_SECTION_TITLE_PERF,
   ADMIN_THEAD,
   ROLE_PILL,
 } from '../../components/adminBrand.js';
@@ -155,6 +157,16 @@ export default function PerformancePage() {
           </p>
         ) : (
           <section className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={ADMIN_DEPT_BADGE.performance}>Performance</span>
+              <h2 className={ADMIN_SECTION_TITLE_PERF}>
+                {deptTab === 'sales'
+                  ? 'Sales Performance'
+                  : deptTab === 'tech'
+                    ? 'Tech Performance'
+                    : 'CST Performance'}
+              </h2>
+            </div>
             <AdminTableScroll>
               {rows.length === 0 ? (
                 <p className="py-10 text-center text-sm text-zinc-500">

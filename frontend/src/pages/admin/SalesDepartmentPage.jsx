@@ -12,8 +12,11 @@ import {
   ADMIN_BTN_GHOST,
   ADMIN_BTN_PRIMARY,
   ADMIN_CARD,
+  ADMIN_DEPT_BADGE,
   ADMIN_INPUT,
+  ADMIN_METRIC_LABEL,
   ADMIN_ROW,
+  ADMIN_SECTION_TITLE_SALES,
   ADMIN_THEAD,
 } from '../../components/adminBrand.js';
 import TargetProgressBar from '../../components/sales/TargetProgressBar.jsx';
@@ -47,12 +50,8 @@ const formatMoney = (value) => {
 function SummaryCard({ label, value, hint }) {
   return (
     <div className={ADMIN_CARD}>
-      <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-        {label}
-      </p>
-      <p className="mt-2 font-display text-3xl font-semibold text-white">
-        {value}
-      </p>
+      <p className={ADMIN_METRIC_LABEL}>{label}</p>
+      <p className="mt-2 font-display text-3xl font-bold text-white">{value}</p>
       {hint ? <p className="mt-1 text-xs text-zinc-500">{hint}</p> : null}
     </div>
   );
@@ -102,7 +101,7 @@ function AssignTargetModal({ person, periodKey, onClose, onSaved }) {
           <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
             Assign Target · {formatPktMonthLabel(periodKey)}
           </p>
-          <h3 className="mt-1 font-display text-lg font-semibold text-white">
+          <h3 className="mt-1 font-display text-lg font-bold tracking-tight text-white">
             {person.fullName || person.username || 'Team member'}
           </h3>
           <p className="mt-1 text-sm text-zinc-500">
@@ -164,10 +163,9 @@ function PeopleTable({
 
   return (
     <section className="space-y-3">
-      <div>
-        <h2 className="font-display text-lg font-semibold text-white">
-          {title}
-        </h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={ADMIN_DEPT_BADGE.sales}>Sales</span>
+        <h2 className={ADMIN_SECTION_TITLE_SALES}>{title}</h2>
       </div>
       <AdminTableScroll>
         {rows.length === 0 ? (
@@ -287,28 +285,18 @@ export default function SalesDepartmentPage() {
       : []),
   ];
 
-  const agentRows = agents.map((row) => ({
-    key: String(row.userId),
-    numeric: [false, true, true, true, true, true, true, false],
-    cells: [
-      row.fullName || row.username || '—',
-      row.callbacks ?? 0,
-      row.leads ?? 0,
-      row.sales ?? 0,
-      formatMoney(row.revenue),
-      ...targetCells(row),
-    ],
-  }));
-
   const formatUpsellCell = (row) => {
-    // Values are keyed to this Closer userId on the API — never shared/placeholder.
+    // API values are keyed to this userId (Closer owner and/or originating Agent).
     const amount = Number(row.upsellRevenue) || 0;
     const count = Number(row.upsellCount) || 0;
     if (amount <= 0 && count <= 0) {
       return <span className="text-zinc-500">—</span>;
     }
     return (
-      <div className="space-y-0.5" title={`Closer ${row.fullName || row.username || row.userId}`}>
+      <div
+        className="space-y-0.5"
+        title={row.fullName || row.username || String(row.userId)}
+      >
         <p className="tabular-nums font-medium text-zinc-200">
           {formatMoney(amount)}
         </p>
@@ -319,13 +307,25 @@ export default function SalesDepartmentPage() {
     );
   };
 
+  const agentRows = agents.map((row) => ({
+    key: String(row.userId),
+    numeric: [false, true, true, true, true, true, true, false],
+    cells: [
+      row.fullName || row.username || '—',
+      row.callbacks ?? 0,
+      row.leads ?? 0,
+      row.sales ?? 0,
+      formatUpsellCell(row),
+      ...targetCells(row),
+    ],
+  }));
+
   const closerRows = closers.map((row) => ({
     key: String(row.userId),
-    numeric: [false, true, true, true, true, true, false],
+    numeric: [false, true, true, true, true, false],
     cells: [
       row.fullName || row.username || '—',
       row.salesClosed ?? 0,
-      formatMoney(row.revenue),
       formatUpsellCell(row),
       ...targetCells(row),
     ],
@@ -336,7 +336,7 @@ export default function SalesDepartmentPage() {
     'Callbacks',
     'Leads',
     'Sales',
-    'Revenue',
+    'Upsell',
     'Target Assigned',
     'Target Achieved',
     'Target Progress',
@@ -346,7 +346,6 @@ export default function SalesDepartmentPage() {
   const closerColumns = [
     'Closer Name',
     'Sales Closed',
-    'Revenue',
     'Upsell',
     'Target Assigned',
     'Target Achieved',
@@ -450,15 +449,18 @@ export default function SalesDepartmentPage() {
               <SummaryCard
                 label="Total Revenue"
                 value={formatMoney(summary?.totalRevenue)}
-                hint="Base + Closer Upsell + CST Upsell + Retention"
+                hint="Base + Closer Upsell"
               />
             </section>
 
             <section className="space-y-3">
-              <h2 className="font-display text-lg font-semibold text-white">
-                Revenue &amp; Upsell Breakdown
-              </h2>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={ADMIN_DEPT_BADGE.sales}>Sales</span>
+                <h2 className={ADMIN_SECTION_TITLE_SALES}>
+                  Revenue &amp; Upsell Breakdown
+                </h2>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
                 <SummaryCard
                   label="Base Sales Revenue"
                   value={formatMoney(summary?.baseSalesRevenue)}
@@ -468,16 +470,6 @@ export default function SalesDepartmentPage() {
                   label="Closer Upsell Revenue"
                   value={formatMoney(summary?.closerUpsellRevenue)}
                   hint="Handoff upsells"
-                />
-                <SummaryCard
-                  label="CST Upsell Revenue"
-                  value={formatMoney(summary?.cstUpsellRevenue)}
-                  hint="CST ledger upsells"
-                />
-                <SummaryCard
-                  label="CST Retention Revenue"
-                  value={formatMoney(summary?.cstRetentionRevenue)}
-                  hint="Retention payments"
                 />
               </div>
             </section>

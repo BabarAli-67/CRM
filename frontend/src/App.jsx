@@ -9,6 +9,7 @@ import PipelineOverviewPage from './pages/admin/PipelineOverviewPage.jsx';
 import MonthlyReportPage from './pages/admin/MonthlyReportPage.jsx';
 import SalesDepartmentPage from './pages/admin/SalesDepartmentPage.jsx';
 import TechDepartmentPage from './pages/admin/TechDepartmentPage.jsx';
+import AdminTechPersonDetailPage from './pages/admin/AdminTechPersonDetailPage.jsx';
 import AdminTechProjectDetailPage from './pages/admin/AdminTechProjectDetailPage.jsx';
 import CstDepartmentPage from './pages/admin/CstDepartmentPage.jsx';
 import PerformancePage from './pages/admin/PerformancePage.jsx';
@@ -96,6 +97,14 @@ function App() {
         element={
           <RoleRoute allowedRoles={['super_admin', 'admin']}>
             <TechDepartmentPage />
+          </RoleRoute>
+        }
+      />
+      <Route
+        path="/admin/departments/tech/person/:userId"
+        element={
+          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+            <AdminTechPersonDetailPage />
           </RoleRoute>
         }
       />

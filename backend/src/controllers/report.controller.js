@@ -376,12 +376,21 @@ export const getSalesDepartmentReport = asyncHandler(async (req, res) => {
     const upsellRevenue = closerUpsellAmount(lead.handover?.upscale);
     closerUpsellRevenue += upsellRevenue;
 
-    if (lead.agentId) {
-      const key = String(lead.agentId?._id || lead.agentId);
-      const prev = agentSalesMap.get(key) || { sales: 0, revenue: 0 };
+    const agentKey = lead.agentId
+      ? String(lead.agentId?._id || lead.agentId)
+      : null;
+
+    if (agentKey) {
+      const prev = agentSalesMap.get(agentKey) || {
+        sales: 0,
+        revenue: 0,
+        upsellRevenue: 0,
+        upsellCount: 0,
+      };
       prev.sales += 1;
+      // Target Achieved uses base only — never upsell.
       prev.revenue += baseRevenue;
-      agentSalesMap.set(key, prev);
+      agentSalesMap.set(agentKey, prev);
     }
 
     const closerKey = resolveCloserOwnerId(lead);
@@ -394,13 +403,30 @@ export const getSalesDepartmentReport = asyncHandler(async (req, res) => {
         upsellCount: 0,
       };
       prev.salesClosed += 1;
-      prev.revenue += baseRevenue + upsellRevenue;
-      // Upsell totals stay tied to this Closer user id only.
-      if (upsellRevenue > 0) {
+      // Target Achieved uses base only — never upsell.
+      prev.revenue += baseRevenue;
+      closerSalesMap.set(closerKey, prev);
+    }
+
+    // Closer upsells attribute to the Closer and to the originating Sales Agent.
+    if (upsellRevenue > 0) {
+      if (closerKey) {
+        const prev = closerSalesMap.get(closerKey);
         prev.upsellRevenue += upsellRevenue;
         prev.upsellCount += 1;
+        closerSalesMap.set(closerKey, prev);
       }
-      closerSalesMap.set(closerKey, prev);
+      if (agentKey) {
+        const prev = agentSalesMap.get(agentKey) || {
+          sales: 0,
+          revenue: 0,
+          upsellRevenue: 0,
+          upsellCount: 0,
+        };
+        prev.upsellRevenue += upsellRevenue;
+        prev.upsellCount += 1;
+        agentSalesMap.set(agentKey, prev);
+      }
     }
   }
 
@@ -434,11 +460,7 @@ export const getSalesDepartmentReport = asyncHandler(async (req, res) => {
     (sum, row) => sum + (row.leads || 0),
     0
   );
-  const totalRevenue =
-    baseSalesRevenue +
-    closerUpsellRevenue +
-    cstUpsellRevenue +
-    cstRetentionRevenue;
+  const totalRevenue = baseSalesRevenue + closerUpsellRevenue;
 
   /** Monthly target period = PKT calendar month that contains range.start. */
   const targetPeriodKey = dayjs(start).tz(TZ).format('YYYY-MM');
@@ -462,7 +484,12 @@ export const getSalesDepartmentReport = asyncHandler(async (req, res) => {
 
   const agentRows = agents.map((user) => {
     const id = String(user._id);
-    const sales = agentSalesMap.get(id) || { sales: 0, revenue: 0 };
+    const sales = agentSalesMap.get(id) || {
+      sales: 0,
+      revenue: 0,
+      upsellRevenue: 0,
+      upsellCount: 0,
+    };
     return withTargetFields(
       {
         userId: user._id,
@@ -472,6 +499,8 @@ export const getSalesDepartmentReport = asyncHandler(async (req, res) => {
         leads: leadMap.get(id) || 0,
         sales: sales.sales,
         revenue: sales.revenue,
+        upsellRevenue: sales.upsellRevenue || 0,
+        upsellCount: sales.upsellCount || 0,
       },
       sales.revenue
     );
@@ -788,12 +817,29 @@ export const getCstDepartmentReport = asyncHandler(async (_req, res) => {
   const nowMs = Date.now();
   let paidClients = 0;
   let unpaidPendingClients = 0;
+  let cstUpsellRevenue = 0;
+  let cstRetentionRevenue = 0;
 
   const clients = leads.map((lead) => {
     const revenue = computeClientRevenue(lead);
     const isPaid = revenue.totalPending < 0.009;
     if (isPaid) paidClients += 1;
     else unpaidPendingClients += 1;
+
+    const ledger = Array.isArray(lead.handover?.upsellLedger)
+      ? lead.handover.upsellLedger
+      : [];
+    for (const row of ledger) {
+      if (!isCstUpsellLedgerRow(row)) continue;
+      cstUpsellRevenue += money(row.totalAmount);
+    }
+    const history = Array.isArray(lead.handover?.retention?.history)
+      ? lead.handover.retention.history
+      : [];
+    for (const row of history) {
+      cstRetentionRevenue += money(row.amount);
+    }
+
 
     const cstStatus = lead.handover?.cstStatus || null;
     const techMembers = [];
@@ -850,6 +896,8 @@ export const getCstDepartmentReport = asyncHandler(async (_req, res) => {
           totalClients,
           paidClients,
           unpaidPendingClients,
+          cstUpsellRevenue,
+          cstRetentionRevenue,
         },
         clients,
       },

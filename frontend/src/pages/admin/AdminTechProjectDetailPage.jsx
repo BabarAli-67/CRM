@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import AdminShell from '../../components/admin/AdminShell.jsx';
 import {
   ADMIN_CARD,
-  ADMIN_THEAD,
+  ADMIN_DEPT_BADGE,
+  ADMIN_METRIC_LABEL,
   ADMIN_ROW,
-} from '../../components/adminBrand.js';
-import CstClientComments from '../../components/cst-manager/CstClientComments.jsx';
+  ADMIN_SECTION_TITLE_CST,
+  ADMIN_SECTION_TITLE_TECH,
+  ADMIN_THEAD,
+} from '../../components/adminBrand.js';import CstClientComments from '../../components/cst-manager/CstClientComments.jsx';
 import LivePortfolioSection, {
   mapKeywordsFromLead,
 } from '../../components/portfolio/LivePortfolioSection.jsx';
@@ -158,10 +161,8 @@ const formatServiceScope = (lead) => {
 function MetaItem({ label, children }) {
   return (
     <div className="rounded-xl border border-white/[0.06] bg-black/20 px-3 py-2.5">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
-        {label}
-      </p>
-      <div className="mt-1 text-sm text-zinc-200">{children}</div>
+      <p className={ADMIN_METRIC_LABEL}>{label}</p>
+      <div className="mt-1 text-sm font-semibold text-zinc-100">{children}</div>
     </div>
   );
 }
@@ -172,9 +173,21 @@ function MetaItem({ label, children }) {
  */
 export default function AdminTechProjectDetailPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const readOnly = true;
   const isAuditor = user?.role === 'admin';
+
+  const fromPerson = searchParams.get('from') === 'person';
+  const personId = searchParams.get('personId');
+  const personTab =
+    searchParams.get('personTab') === 'active' ? 'active' : 'assigned';
+  const backHref =
+    fromPerson && personId
+      ? `/admin/departments/tech/person/${encodeURIComponent(personId)}?tab=${personTab}`
+      : '/admin/departments/tech';
+  const backLabel =
+    fromPerson && personId ? '← Back to Tech Person' : '← Back to Tech';
 
   const {
     data: lead,
@@ -222,10 +235,10 @@ export default function AdminTechProjectDetailPage() {
       <div className="mx-auto w-full max-w-5xl space-y-6">
         <div>
           <Link
-            to="/admin/departments/tech"
+            to={backHref}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-[#FF4B26] transition hover:text-orange-300"
           >
-            ← Back to Tech
+            {backLabel}
           </Link>
         </div>
 
@@ -284,9 +297,12 @@ export default function AdminTechProjectDetailPage() {
 
             <section className="space-y-3">
               <div>
-                <h2 className="font-display text-lg font-semibold text-white">
-                  Project Overview &amp; Live Deliverables
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={ADMIN_DEPT_BADGE.tech}>Tech</span>
+                  <h2 className={ADMIN_SECTION_TITLE_TECH}>
+                    Project Overview &amp; Live Deliverables
+                  </h2>
+                </div>
                 <p className="mt-1 text-sm text-zinc-500">
                   Stage, services, source link, and live website URL from
                   Developer
@@ -313,9 +329,12 @@ export default function AdminTechProjectDetailPage() {
 
             <section className={`${ADMIN_CARD} space-y-3`}>
               <div>
-                <h2 className="font-display text-lg font-semibold text-white">
-                  Assigned Team Roster
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={ADMIN_DEPT_BADGE.tech}>Tech</span>
+                  <h2 className={ADMIN_SECTION_TITLE_TECH}>
+                    Assigned Team Roster
+                  </h2>
+                </div>
                 <p className="mt-1 text-sm text-zinc-500">
                   Exact breakdown of who is handling what across CST and Tech
                 </p>
@@ -344,9 +363,12 @@ export default function AdminTechProjectDetailPage() {
 
             <section className="space-y-3">
               <div>
-                <h2 className="font-display text-lg font-semibold text-white">
-                  Target Keywords &amp; Monthly Reports
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={ADMIN_DEPT_BADGE.tech}>Tech</span>
+                  <h2 className={ADMIN_SECTION_TITLE_TECH}>
+                    Target Keywords &amp; Monthly Reports
+                  </h2>
+                </div>
                 <p className="mt-1 text-sm text-zinc-500">
                   Keywords table and uploaded monthly report PDFs · same view as
                   Tech Head / CST
@@ -369,9 +391,12 @@ export default function AdminTechProjectDetailPage() {
 
             <section className="space-y-3">
               <div>
-                <h2 className="font-display text-lg font-semibold text-white">
-                  Unified Shared Communication Thread
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={ADMIN_DEPT_BADGE.cst}>CST</span>
+                  <h2 className={ADMIN_SECTION_TITLE_CST}>
+                    Unified Shared Communication Thread
+                  </h2>
+                </div>
                 <p className="mt-1 text-sm text-zinc-500">
                   Complete project comment and @mention timeline across CST,
                   Tech Head, and Tech

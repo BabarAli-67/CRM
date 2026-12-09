@@ -8,8 +8,11 @@ import {
   ADMIN_BTN_GHOST,
   ADMIN_BTN_PRIMARY,
   ADMIN_CARD,
+  ADMIN_DEPT_BADGE,
   ADMIN_INPUT,
+  ADMIN_METRIC_LABEL,
   ADMIN_ROW,
+  ADMIN_SECTION_TITLE_CST,
   ADMIN_THEAD,
 } from '../../components/adminBrand.js';
 import useLimitedList from '../../hooks/useLimitedList.hook.js';
@@ -35,12 +38,8 @@ function SummaryCard({ label, value, active, onClick, hint }) {
           : 'hover:border-white/15',
       ].join(' ')}
     >
-      <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-        {label}
-      </p>
-      <p className="mt-2 font-display text-3xl font-semibold text-white">
-        {value}
-      </p>
+      <p className={ADMIN_METRIC_LABEL}>{label}</p>
+      <p className="mt-2 font-display text-3xl font-bold text-white">{value}</p>
       {hint ? <p className="mt-1 text-xs text-zinc-500">{hint}</p> : null}
     </button>
   );
@@ -144,6 +143,25 @@ export default function CstDepartmentPage() {
               />
             </section>
 
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={ADMIN_DEPT_BADGE.cst}>CST</span>
+                <h2 className={ADMIN_SECTION_TITLE_CST}>CST Revenue</h2>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SummaryCard
+                  label="CST Upsell Revenue"
+                  value={formatMoneyAmount(summary?.cstUpsellRevenue)}
+                  hint="CST ledger upsells"
+                />
+                <SummaryCard
+                  label="CST Retention Revenue"
+                  value={formatMoneyAmount(summary?.cstRetentionRevenue)}
+                  hint="Retention payments"
+                />
+              </div>
+            </section>
+
             <div
               className={`${ADMIN_CARD} flex flex-wrap items-center justify-between gap-3`}
             >
@@ -178,9 +196,10 @@ export default function CstDepartmentPage() {
 
             <section className="space-y-3">
               <div className="flex flex-wrap items-end justify-between gap-2">
-                <h2 className="font-display text-lg font-semibold text-white">
-                  CST Clients
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={ADMIN_DEPT_BADGE.cst}>CST</span>
+                  <h2 className={ADMIN_SECTION_TITLE_CST}>CST Clients</h2>
+                </div>
                 <p className="text-sm text-zinc-500">
                   {limitedClients.visibleCount} of {filteredClients.length} shown
                   {filter !== 'all' ? ` · ${FILTERS.find((f) => f.id === filter)?.label}` : ''}

@@ -20,6 +20,12 @@ import {
   fetchMonthlyReportBlob,
 } from '../../services/handover.service.js';
 import {
+  blobFromInlineSource,
+  openOrDownloadPdfBlob,
+  resolveInlineReportSource,
+  sanitizePdfFilename,
+} from '../../utils/monthlyReportPdf.util.js';
+import {
   cardDigitsOnly,
   detectCardBrand,
   formatCardBrandLabel,
@@ -727,6 +733,8 @@ export default function CstClientHistoryDrawer({ leadId, onClose }) {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === 'super_admin';
   const queryClient = useQueryClient();
+  const [reportActionError, setReportActionError] = useState('');
+  const [reportActionBusy, setReportActionBusy] = useState(null);
 
   const { data: lead, isLoading, isError, error } = useQuery({
     queryKey: ['adminCstClientHistory', leadId],
@@ -780,22 +788,58 @@ export default function CstClientHistoryDrawer({ leadId, onClose }) {
   };
 
   const openMonthlyReport = async (report, { download = false } = {}) => {
-    const filename = report?.storedFilename;
-    if (!lead?._id || !filename) return;
+    const actionKey = String(
+      report?.reportId || report?.storedFilename || report?.title || 'report'
+    );
+    setReportActionError('');
+    setReportActionBusy(actionKey);
+
+    // Open blank tab synchronously so View is not blocked after await.
+    const previewWindow = download
+      ? null
+      : window.open('about:blank', '_blank');
+
     try {
-      const blob = await fetchMonthlyReportBlob(lead._id, filename);
-      const blobUrl = URL.createObjectURL(blob);
-      if (download) {
-        const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = report.originalName || filename;
-        a.click();
-      } else {
-        window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      const downloadName = sanitizePdfFilename(report);
+      const inlineSource = resolveInlineReportSource(report);
+      let blob = null;
+
+      if (inlineSource) {
+        try {
+          blob = await blobFromInlineSource(inlineSource);
+        } catch (inlineErr) {
+          if (!lead?._id || !report?.storedFilename) {
+            throw inlineErr;
+          }
+        }
       }
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-    } catch {
-      // silent
+
+      if (!blob) {
+        if (!lead?._id || !report?.storedFilename) {
+          throw new Error('Report file URL or data is missing.');
+        }
+        blob = await fetchMonthlyReportBlob(lead._id, report.storedFilename);
+      }
+
+      await openOrDownloadPdfBlob({
+        blob,
+        filename: downloadName,
+        download,
+        previewWindow,
+      });
+    } catch (err) {
+      if (previewWindow && !previewWindow.closed) {
+        previewWindow.close();
+      }
+      setReportActionError(
+        err?.message ||
+          err?.response?.data?.message ||
+          (download
+            ? 'Failed to download monthly report PDF.'
+            : 'Failed to open monthly report PDF.')
+      );
+    } finally {
+      setReportActionBusy(null);
     }
   };
 
@@ -1337,50 +1381,65 @@ export default function CstClientHistoryDrawer({ leadId, onClose }) {
                   <p className="text-sm font-medium text-zinc-300">
                     Monthly Report PDFs
                   </p>
+                  {reportActionError ? (
+                    <p className="text-sm text-red-300" role="alert">
+                      {reportActionError}
+                    </p>
+                  ) : null}
                   {monthlyReports.length === 0 ? (
                     <p className="text-sm text-zinc-500">No reports uploaded.</p>
                   ) : (
                     <ul className="space-y-2">
-                      {monthlyReports.map((report) => (
-                        <li
-                          key={report.reportId || report.storedFilename}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-black/20 px-3 py-2.5"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-white">
-                              {report.title ||
-                                report.originalName ||
-                                'Monthly report'}
-                            </p>
-                            <p className="text-xs text-zinc-500">
-                              {[
-                                report.reportMonth,
-                                formatPktDateTimeLong(report.at),
-                              ]
-                                .filter(Boolean)
-                                .join(' · ') || '—'}
-                            </p>
-                          </div>
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => openMonthlyReport(report)}
-                              className={`${ADMIN_BTN_GHOST} !px-2.5 !py-1.5 text-xs`}
-                            >
-                              View
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                openMonthlyReport(report, { download: true })
-                              }
-                              className={`${ADMIN_BTN_GHOST} !px-2.5 !py-1.5 text-xs`}
-                            >
-                              Download
-                            </button>
-                          </div>
-                        </li>
-                      ))}
+                      {monthlyReports.map((report) => {
+                        const actionKey = String(
+                          report.reportId ||
+                            report.storedFilename ||
+                            report.title ||
+                            'report'
+                        );
+                        return (
+                          <li
+                            key={actionKey}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-black/20 px-3 py-2.5"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-white">
+                                {report.title ||
+                                  report.originalName ||
+                                  'Monthly report'}
+                              </p>
+                              <p className="text-xs text-zinc-500">
+                                {[
+                                  report.reportMonth,
+                                  formatPktDateTimeLong(report.at),
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ') || '—'}
+                              </p>
+                            </div>
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                disabled={Boolean(reportActionBusy)}
+                                onClick={() => openMonthlyReport(report)}
+                                className={`${ADMIN_BTN_GHOST} !px-2.5 !py-1.5 text-xs disabled:opacity-50`}
+                              >
+                                View
+                              </button>
+                              <button
+                                type="button"
+                                disabled={Boolean(reportActionBusy)}
+                                onClick={() =>
+                                  openMonthlyReport(report, { download: true })
+                                }
+                                className={`${ADMIN_BTN_GHOST} !px-2.5 !py-1.5 text-xs disabled:opacity-50`}
+                              >
+                                Download
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>

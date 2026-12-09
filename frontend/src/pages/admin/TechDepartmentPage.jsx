@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import AdminShell from '../../components/admin/AdminShell.jsx';
 import AdminTableScroll from '../../components/admin/AdminTableScroll.jsx';
@@ -11,11 +11,13 @@ import {
   ADMIN_BTN_GHOST,
   ADMIN_BTN_PRIMARY,
   ADMIN_CARD,
+  ADMIN_DEPT_BADGE,
   ADMIN_INPUT,
+  ADMIN_METRIC_LABEL,
   ADMIN_ROW,
+  ADMIN_SECTION_TITLE_TECH,
   ADMIN_THEAD,
-} from '../../components/adminBrand.js';
-import useAuth from '../../hooks/useAuth.hook.js';
+} from '../../components/adminBrand.js';import useAuth from '../../hooks/useAuth.hook.js';
 import useLimitedList from '../../hooks/useLimitedList.hook.js';
 import { getTechDepartmentReport } from '../../services/report.service.js';
 import { pktDateKey } from '../../utils/techProjectFilters.util.js';
@@ -28,10 +30,61 @@ const STAGE_FILTERS = [
 
 const SECTION_TABS = [
   { id: 'projects', label: 'Tech Projects' },
-  { id: 'reports', label: 'Person Reports' },
+  { id: 'people', label: 'People' },
   { id: 'interns', label: 'Intern Activity' },
-  { id: 'users', label: 'Users' },
 ];
+
+/** Compact preview before "+N more" in the People table. */
+const PEOPLE_PROJECT_PREVIEW = 2;
+
+const normalizeTechSection = (raw) => {
+  if (raw === 'reports' || raw === 'users' || raw === 'people') return 'people';
+  if (raw === 'interns') return 'interns';
+  return 'projects';
+};
+
+const projectDetailHref = (leadId, personId, personTab) =>
+  `/admin/departments/tech/project/${leadId}?from=person&personId=${encodeURIComponent(
+    String(personId)
+  )}&personTab=${encodeURIComponent(personTab)}`;
+
+function CompactProjectCell({ projects, personId, personTab }) {
+  const list = Array.isArray(projects) ? projects : [];
+  if (list.length === 0) {
+    return <span className="text-zinc-500">—</span>;
+  }
+  const shown = list.slice(0, PEOPLE_PROJECT_PREVIEW);
+  const more = list.length - shown.length;
+  return (
+    <ul className="space-y-1">
+      {shown.map((project) => (
+        <li key={String(project.leadId)}>
+          <Link
+            to={projectDetailHref(project.leadId, personId, personTab)}
+            className="font-medium text-[#FF4B26] hover:underline"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {project.businessName || project.clientName || 'Project'}
+            {project.projectNumber != null ? ` · #${project.projectNumber}` : ''}
+          </Link>
+        </li>
+      ))}
+      {more > 0 ? (
+        <li>
+          <Link
+            to={`/admin/departments/tech/person/${encodeURIComponent(
+              String(personId)
+            )}?tab=${personTab}`}
+            className="text-xs font-semibold text-zinc-400 hover:text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            +{more} more
+          </Link>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
 
 const userStatusBadgeClass = (status) => {
   if (status === 'Active') {
@@ -48,7 +101,6 @@ const INTERN_STATUS_FILTERS = [
   { id: 'all', label: 'All', match: null },
   { id: 'pending', label: 'Pending', match: ['Pending'] },
   { id: 'in_progress', label: 'In Progress', match: ['In Progress'] },
-  { id: 'active', label: 'Active', match: ['Active'] },
   { id: 'completed', label: 'Completed', match: ['Submitted', 'Completed'] },
 ];
 
@@ -120,12 +172,8 @@ function SummaryCard({ label, value, active, onClick, hint }) {
           : 'hover:border-white/15',
       ].join(' ')}
     >
-      <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-        {label}
-      </p>
-      <p className="mt-2 font-display text-3xl font-semibold text-white">
-        {value}
-      </p>
+      <p className={ADMIN_METRIC_LABEL}>{label}</p>
+      <p className="mt-2 font-display text-3xl font-bold text-white">{value}</p>
       {hint ? <p className="mt-1 text-xs text-zinc-500">{hint}</p> : null}
     </button>
   );
@@ -170,12 +218,26 @@ function TeamMembersCell({ membersByJd }) {
  */
 export default function TechDepartmentPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canWrite = user?.isAdmin === true;
 
   const [filter, setFilter] = useState('all');
-  const [section, setSection] = useState('projects');
+  const section = normalizeTechSection(searchParams.get('section'));
+  const setSection = (next) => {
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        if (next === 'projects') params.delete('section');
+        else params.set('section', next);
+        return params;
+      },
+      { replace: true }
+    );
+  };
   const [search, setSearch] = useState('');
+  const [peopleSearch, setPeopleSearch] = useState('');
   const [internSearch, setInternSearch] = useState('');
   const [internStatus, setInternStatus] = useState('all');
   const [internFromDate, setInternFromDate] = useState('');
@@ -195,8 +257,54 @@ export default function TechDepartmentPage() {
   const internActivity = data?.internActivity || [];
   const techUsers = data?.users || [];
 
-  const limitedPersonReports = useLimitedList(personReports, {
-    resetKey: 'tech-person-reports',
+  const peopleRows = useMemo(() => {
+    const reportById = new Map(
+      personReports.map((row) => [String(row.userId), row])
+    );
+    return techUsers.map((userRow) => {
+      const report = reportById.get(String(userRow.userId));
+      const assignedProjects = Array.isArray(report?.projects)
+        ? report.projects
+        : [];
+      const activeProjects = assignedProjects.filter(
+        (p) => p.progress === 'in_progress'
+      );
+      return {
+        userId: userRow.userId,
+        fullName: userRow.fullName || report?.fullName || null,
+        username: userRow.username || report?.username || null,
+        email: userRow.email || report?.email || null,
+        roleLabel: userRow.roleLabel || report?.roleLabel || null,
+        status: userRow.status || report?.status || null,
+        assignedCount: report?.assignedCount ?? assignedProjects.length,
+        completedCount: report?.completedCount ?? 0,
+        pendingCount: report?.pendingCount ?? activeProjects.length,
+        assignedProjects,
+        activeProjects,
+      };
+    });
+  }, [techUsers, personReports]);
+
+  const filteredPeople = useMemo(() => {
+    const q = peopleSearch.trim().toLowerCase();
+    if (!q) return peopleRows;
+    return peopleRows.filter((row) => {
+      const hay = [
+        row.fullName,
+        row.username,
+        row.email,
+        row.roleLabel,
+        row.status,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [peopleRows, peopleSearch]);
+
+  const limitedPeople = useLimitedList(filteredPeople, {
+    resetKey: `tech-people:${peopleSearch.trim().toLowerCase()}`,
     dateFields: [],
   });
 
@@ -275,11 +383,6 @@ export default function TechDepartmentPage() {
     dateFields: ['createdAt'],
   });
 
-  const limitedUsers = useLimitedList(techUsers, {
-    resetKey: 'tech-users',
-    dateFields: [],
-  });
-
   const clearInternDateRange = () => {
     setInternFromDate('');
     setInternToDate('');
@@ -307,7 +410,7 @@ export default function TechDepartmentPage() {
     <AdminShell title="Tech">
       <div className="space-y-6">
         <p className="text-sm text-zinc-400">
-          Tech projects · Person Reports · Intern Activity · Users
+          Tech projects · People · Intern Activity
           {canWrite ? '' : ' · read-only for Auditor'}
           {isFetching && !isLoading ? ' · refreshing…' : ''}
         </p>
@@ -373,11 +476,9 @@ export default function TechDepartmentPage() {
                     {tab.label}
                     {tab.id === 'interns'
                       ? ` (${internActivity.length})`
-                      : tab.id === 'users'
-                        ? ` (${techUsers.length})`
-                        : tab.id === 'reports'
-                          ? ` (${personReports.length})`
-                          : ''}
+                      : tab.id === 'people'
+                        ? ` (${peopleRows.length})`
+                        : ''}
                   </button>
                 );
               })}
@@ -425,9 +526,10 @@ export default function TechDepartmentPage() {
 
                 <section className="space-y-3">
                   <div className="flex flex-wrap items-end justify-between gap-2">
-                    <h2 className="font-display text-lg font-semibold text-white">
-                      Tech Projects
-                    </h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={ADMIN_DEPT_BADGE.tech}>Tech</span>
+                      <h2 className={ADMIN_SECTION_TITLE_TECH}>Tech Projects</h2>
+                    </div>
                     <p className="text-sm text-zinc-500">
                       {limitedProjects.visibleCount} of{' '}
                       {filteredProjects.length} shown
@@ -534,141 +636,141 @@ export default function TechDepartmentPage() {
                   />
                 </section>
               </>
-            ) : section === 'reports' ? (
+            ) : section === 'people' ? (
               <section className="space-y-3">
                 <div className="flex flex-wrap items-end justify-between gap-2">
                   <div>
-                    <h2 className="font-display text-lg font-semibold text-white">
-                      Tech Person Reports
-                    </h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={ADMIN_DEPT_BADGE.tech}>Tech</span>
+                      <h2 className={ADMIN_SECTION_TITLE_TECH}>
+                        People · Person Reports
+                      </h2>
+                    </div>
                     <p className="mt-1 text-sm text-zinc-500">
-                      Assigned / completed / pending by Tech Head and each
-                      specialist · click a project for the shared workspace
+                      User directory with Active and Assigned projects · click a
+                      name for the full list · view only for Auditor
                     </p>
                   </div>
                   <p className="text-sm text-zinc-500">
-                    {limitedPersonReports.visibleCount} of{' '}
-                    {limitedPersonReports.total} shown
+                    {limitedPeople.visibleCount} of {limitedPeople.total} shown
                   </p>
                 </div>
 
+                <div className={`${ADMIN_CARD} p-3`}>
+                  <label className="block min-w-[14rem] space-y-1.5 text-sm text-zinc-300 sm:max-w-md">
+                    <span className="sr-only">Search people</span>
+                    <input
+                      type="search"
+                      value={peopleSearch}
+                      onChange={(e) => setPeopleSearch(e.target.value)}
+                      placeholder="Search name, email, or role…"
+                      className={`w-full ${ADMIN_INPUT}`}
+                    />
+                  </label>
+                </div>
+
                 <AdminTableScroll>
-                  {personReports.length === 0 ? (
+                  {filteredPeople.length === 0 ? (
                     <p className="py-10 text-center text-sm text-zinc-500">
-                      No Tech people to report on yet.
+                      {peopleRows.length === 0
+                        ? 'No Tech department people found.'
+                        : 'No people match this search.'}
                     </p>
                   ) : (
                     <table className="min-w-full text-left text-sm text-zinc-200">
                       <thead className={ADMIN_THEAD}>
                         <tr>
-                          <th className="px-4 py-3">Tech Person</th>
+                          <th className="px-4 py-3">User Name</th>
+                          <th className="px-4 py-3">Email</th>
                           <th className="px-4 py-3">Role</th>
-                          <th className="px-4 py-3">Assigned</th>
-                          <th className="px-4 py-3">Completed</th>
-                          <th className="px-4 py-3">Pending</th>
-                          <th className="px-4 py-3">Active / Assigned Projects</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3">Active Projects</th>
+                          <th className="px-4 py-3">Assigned Projects</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {limitedPersonReports.items.map((row) => {
-                          const activeProjects = (
-                            Array.isArray(row.projects) ? row.projects : []
-                          ).filter((p) => p.progress === 'in_progress');
-                          const listed =
-                            activeProjects.length > 0
-                              ? activeProjects
-                              : (row.projects || []).slice(0, 6);
-                          return (
-                            <tr
-                              key={String(row.userId)}
-                              className={ADMIN_ROW}
-                            >
-                              <td className="px-4 py-3">
-                                <p className="font-medium text-white">
-                                  {row.fullName || row.username || '—'}
+                        {limitedPeople.items.map((row) => (
+                          <tr
+                            key={String(row.userId)}
+                            className={`${ADMIN_ROW} cursor-pointer`}
+                            onClick={() => {
+                              navigate(
+                                `/admin/departments/tech/person/${encodeURIComponent(
+                                  String(row.userId)
+                                )}?tab=assigned`
+                              );
+                            }}
+                          >
+                            <td className="px-4 py-3">
+                              <Link
+                                to={`/admin/departments/tech/person/${encodeURIComponent(
+                                  String(row.userId)
+                                )}?tab=assigned`}
+                                className="font-medium text-white hover:text-[#FF4B26]"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {row.fullName || row.username || '—'}
+                              </Link>
+                              {row.username ? (
+                                <p className="text-xs text-zinc-500">
+                                  @{row.username}
                                 </p>
-                                {row.username ? (
-                                  <p className="text-xs text-zinc-500">
-                                    @{row.username}
-                                  </p>
-                                ) : null}
-                              </td>
-                              <td className="px-4 py-3">
-                                <span className="inline-flex items-center rounded-full bg-white/[0.04] px-2.5 py-0.5 text-xs font-semibold text-zinc-200 ring-1 ring-white/10">
-                                  {row.roleLabel || '—'}
-                                </span>
-                              </td>
-                              <td className="px-4 py-3 tabular-nums font-semibold text-white">
-                                {row.assignedCount ?? 0}
-                              </td>
-                              <td className="px-4 py-3">
-                                <span className="inline-flex min-w-[2.25rem] items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-sm font-semibold tabular-nums text-emerald-300">
-                                  {row.completedCount ?? 0}
-                                </span>
-                              </td>
-                              <td className="px-4 py-3">
-                                <span className="inline-flex min-w-[2.25rem] items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-sm font-semibold tabular-nums text-amber-200">
-                                  {row.pendingCount ?? 0}
-                                </span>
-                              </td>
-                              <td className="max-w-[18rem] px-4 py-3">
-                                {listed.length === 0 ? (
-                                  <span className="text-zinc-500">—</span>
-                                ) : (
-                                  <ul className="space-y-1">
-                                    {listed.map((project) => (
-                                      <li key={String(project.leadId)}>
-                                        <Link
-                                          to={`/admin/departments/tech/project/${project.leadId}`}
-                                          className="font-medium text-[#FF4B26] hover:underline"
-                                        >
-                                          {project.businessName ||
-                                            project.clientName ||
-                                            'Project'}
-                                          {project.projectNumber != null
-                                            ? ` · #${project.projectNumber}`
-                                            : ''}
-                                        </Link>
-                                        <span className="ml-2 text-[11px] text-zinc-500">
-                                          {project.stageLabel ||
-                                            project.progressLabel ||
-                                            ''}
-                                        </span>
-                                      </li>
-                                    ))}
-                                    {(row.projects || []).length >
-                                    listed.length ? (
-                                      <li className="text-xs text-zinc-500">
-                                        +
-                                        {(row.projects || []).length -
-                                          listed.length}{' '}
-                                        more
-                                      </li>
-                                    ) : null}
-                                  </ul>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
+                              ) : null}
+                            </td>
+                            <td className="px-4 py-3 text-zinc-300">
+                              {row.email || '—'}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="inline-flex items-center rounded-full bg-white/[0.04] px-2.5 py-0.5 text-xs font-semibold text-zinc-200 ring-1 ring-white/10">
+                                {row.roleLabel || '—'}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${userStatusBadgeClass(
+                                  row.status
+                                )}`}
+                              >
+                                {row.status || '—'}
+                              </span>
+                            </td>
+                            <td className="max-w-[14rem] px-4 py-3">
+                              <CompactProjectCell
+                                projects={row.activeProjects}
+                                personId={row.userId}
+                                personTab="active"
+                              />
+                            </td>
+                            <td className="max-w-[14rem] px-4 py-3">
+                              <CompactProjectCell
+                                projects={row.assignedProjects}
+                                personId={row.userId}
+                                personTab="assigned"
+                              />
+                            </td>
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
                   )}
                 </AdminTableScroll>
                 <ShowAllBar
-                  total={limitedPersonReports.total}
-                  visibleCount={limitedPersonReports.visibleCount}
-                  showAll={limitedPersonReports.showAll}
-                  onToggle={limitedPersonReports.toggle}
-                  limit={limitedPersonReports.limit}
+                  total={limitedPeople.total}
+                  visibleCount={limitedPeople.visibleCount}
+                  showAll={limitedPeople.showAll}
+                  onToggle={limitedPeople.toggle}
+                  limit={limitedPeople.limit}
                 />
               </section>
             ) : section === 'interns' ? (
               <section className="space-y-3">
                 <div>
-                  <h2 className="font-display text-lg font-semibold text-white">
-                    Intern Activity / Direct Reports
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={ADMIN_DEPT_BADGE.tech}>Tech</span>
+                    <h2 className={ADMIN_SECTION_TITLE_TECH}>
+                      Intern Activity / Direct Reports
+                    </h2>
+                  </div>
                   <p className="mt-1 text-sm text-zinc-500">
                     Silent mentor → intern feed · no alerts to mentors or
                     interns
@@ -850,87 +952,7 @@ export default function TechDepartmentPage() {
                   limit={limitedInterns.limit}
                 />
               </section>
-            ) : (
-              <section className="space-y-3">
-                <div className="flex flex-wrap items-end justify-between gap-2">
-                  <div>
-                    <h2 className="font-display text-lg font-semibold text-white">
-                      Tech Users
-                    </h2>
-                    <p className="mt-1 text-sm text-zinc-500">
-                      Tech Head · specialists · interns · view only for Auditor
-                    </p>
-                  </div>
-                  <p className="text-sm text-zinc-500">
-                    {limitedUsers.visibleCount} of {limitedUsers.total} shown
-                  </p>
-                </div>
-
-                <AdminTableScroll>
-                  {techUsers.length === 0 ? (
-                    <p className="py-10 text-center text-sm text-zinc-500">
-                      No Tech department users found.
-                    </p>
-                  ) : (
-                    <table className="min-w-full text-left text-sm text-zinc-200">
-                      <thead className={ADMIN_THEAD}>
-                        <tr>
-                          <th className="px-4 py-3">Name</th>
-                          <th className="px-4 py-3">Username / Email</th>
-                          <th className="px-4 py-3">Specific Role</th>
-                          <th className="px-4 py-3">Status</th>
-                          <th className="px-4 py-3">Assigned Active Projects</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {limitedUsers.items.map((row) => (
-                          <tr
-                            key={String(row.userId)}
-                            className={ADMIN_ROW}
-                          >
-                            <td className="px-4 py-3 font-medium text-white">
-                              {row.fullName || row.username || '—'}
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="space-y-0.5">
-                                <p className="text-zinc-200">
-                                  {row.username ? `@${row.username}` : '—'}
-                                </p>
-                                <p className="text-xs text-zinc-500">
-                                  {row.email || '—'}
-                                </p>
-                              </div>
-                            </td>
-                            <td className="px-4 py-3">
-                              {row.roleLabel || '—'}
-                            </td>
-                            <td className="px-4 py-3">
-                              <span
-                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${userStatusBadgeClass(
-                                  row.status
-                                )}`}
-                              >
-                                {row.status || '—'}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 tabular-nums">
-                              {row.activeProjectCount ?? 0}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </AdminTableScroll>
-                <ShowAllBar
-                  total={limitedUsers.total}
-                  visibleCount={limitedUsers.visibleCount}
-                  showAll={limitedUsers.showAll}
-                  onToggle={limitedUsers.toggle}
-                  limit={limitedUsers.limit}
-                />
-              </section>
-            )}
+            ) : null}
           </>
         )}
       </div>

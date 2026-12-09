@@ -589,7 +589,7 @@ export default function DepartmentShell({
                 <Menu className="h-5 w-5" aria-hidden />
               )}
             </button>
-            <h1 className="truncate font-display text-lg font-semibold tracking-tight text-white sm:text-xl">
+            <h1 className="truncate font-display text-lg font-bold tracking-tight text-white sm:text-xl">
               {title}
             </h1>
           </div>
