@@ -44,9 +44,10 @@ const startServer = async () => {
         }
       });
 
-      // Daily Mongo → Google Sheets exact mirror (also triggerable via cron endpoint)
+      // Daily Mongo → Google Sheets exact mirror at 4:00 AM PKT (23:00 UTC)
+      // Also triggerable via Super Admin or cron-key endpoint
       cron.schedule(
-        '0 2 * * *',
+        '0 4 * * *',
         async () => {
           await runGoogleSheetsSyncJob('node-cron-24h');
         },
