@@ -365,7 +365,14 @@ export const toTechSafeClient = (lead) => {
         storedFilename: row.storedFilename,
         mimeType: row.mimeType ?? null,
         sizeBytes: row.sizeBytes ?? null,
-        relativePath: row.relativePath,
+        relativePath: row.relativePath ?? null,
+        gridFsFileId: row.gridFsFileId ?? null,
+        storage: row.storage || null,
+        /** True when a durable GridFS / base64 copy exists (never expose base64 bytes). */
+        hasPersistentFile: Boolean(
+          row.gridFsFileId ||
+            (typeof row.contentBase64 === 'string' && row.contentBase64.trim())
+        ),
         uploadedBy: row.uploadedBy ?? null,
         uploadedByName: row.uploadedByName ?? null,
         at: row.at ?? null,

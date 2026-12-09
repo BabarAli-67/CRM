@@ -31,6 +31,13 @@ import {
   canUseSeoPortfolioTools,
 } from '../utils/techTeam.util.js';
 import { ensureLeadProjectNumber } from '../utils/projectNumber.util.js';
+import {
+  findMonthlyReportGridFile,
+  monthlyReportMissingMessage,
+  openMonthlyReportGridStream,
+  stripMonthlyReportBinaries,
+  uploadMonthlyReportToGridFs,
+} from '../utils/monthlyReportStorage.util.js';
 import { randomUUID } from 'crypto';
 
 const CHANGE_REQUEST_CATEGORIES = new Set([
@@ -2686,7 +2693,8 @@ export const saveLivePortfolio = asyncHandler(async (req, res) => {
 });
 
 /**
- * Tech uploads a monthly report PDF (local uploads/monthly-reports).
+ * Tech uploads a monthly report PDF.
+ * Bytes are persisted in MongoDB GridFS (and optionally mirrored to local disk cache).
  */
 export const uploadMonthlyReport = asyncHandler(async (req, res) => {
   const lead = await Lead.findOne({
@@ -2731,7 +2739,7 @@ export const uploadMonthlyReport = asyncHandler(async (req, res) => {
     }
   }
 
-  if (!req.file) {
+  if (!req.file?.buffer?.length) {
     throw new ApiError(400, 'PDF file is required');
   }
 
@@ -2748,17 +2756,61 @@ export const uploadMonthlyReport = asyncHandler(async (req, res) => {
   const uploaderName =
     req.user.fullName || req.user.username || 'Tech';
 
+  const storedFilename = `${randomUUID()}.pdf`;
+  const mimeType = req.file.mimetype || 'application/pdf';
+  const sizeBytes = req.file.size || req.file.buffer.length;
+
+  let gridFsFileId = null;
+  try {
+    gridFsFileId = await uploadMonthlyReportToGridFs({
+      buffer: req.file.buffer,
+      filename: `${lead._id}-${storedFilename}`,
+      contentType: mimeType,
+      metadata: {
+        leadId: String(lead._id),
+        storedFilename,
+        originalName: req.file.originalname || null,
+        uploadedBy: String(req.user._id),
+      },
+    });
+  } catch (err) {
+    throw new ApiError(
+      500,
+      err?.message || 'Failed to persist monthly report PDF'
+    );
+  }
+
+  // Optional local cache — not the source of truth (ephemeral on many hosts).
+  const relativePath = path
+    .join('uploads', 'monthly-reports', String(lead._id), storedFilename)
+    .replace(/\\/g, '/');
+  try {
+    const absoluteDir = path.join(
+      process.cwd(),
+      'uploads',
+      'monthly-reports',
+      String(lead._id)
+    );
+    fs.mkdirSync(absoluteDir, { recursive: true });
+    fs.writeFileSync(path.join(absoluteDir, storedFilename), req.file.buffer);
+  } catch {
+    // GridFS already holds the durable copy
+  }
+
+  // Durable bytes live in GridFS (MongoDB). Optional contentBase64 is reserved for
+  // small migrations only — not written on upload to avoid Lead BSON size blowups.
   const report = {
     reportId: `rpt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     title,
     reportMonth,
     originalName: req.file.originalname,
-    storedFilename: req.file.filename,
-    mimeType: req.file.mimetype || 'application/pdf',
-    sizeBytes: req.file.size,
-    relativePath: path
-      .join('uploads', 'monthly-reports', String(lead._id), req.file.filename)
-      .replace(/\\/g, '/'),
+    storedFilename,
+    mimeType,
+    sizeBytes,
+    relativePath,
+    gridFsFileId,
+    contentBase64: null,
+    storage: 'gridfs',
     uploadedBy: req.user._id,
     uploadedByName: uploaderName,
     at: new Date(),
@@ -2786,7 +2838,11 @@ export const uploadMonthlyReport = asyncHandler(async (req, res) => {
   }
 
   await lead.save();
-  const updated = await populateCstLead(Lead.findById(lead._id));
+  const updatedDoc = await populateCstLead(Lead.findById(lead._id));
+  const updated =
+    typeof updatedDoc?.toObject === 'function'
+      ? stripMonthlyReportBinaries(updatedDoc.toObject())
+      : stripMonthlyReportBinaries(updatedDoc);
 
   if (isAssignedTech || isTechHead) {
     await emitTechProjectSync(User, lead, {
@@ -2795,19 +2851,26 @@ export const uploadMonthlyReport = asyncHandler(async (req, res) => {
     });
   }
 
+  const safeReport = {
+    ...report,
+    hasPersistentFile: Boolean(gridFsFileId),
+  };
+  delete safeReport.contentBase64;
+
   res
     .status(201)
     .json(
       new ApiResponse(
         201,
-        { lead: updated, report },
+        { lead: updated, report: safeReport },
         'Monthly report uploaded'
       )
     );
 });
 
 /**
- * CST or assigned Tech — download / view a monthly report PDF.
+ * CST / Tech / Super Admin / Auditor — download / view a monthly report PDF.
+ * Prefer persistent GridFS (or embedded base64), then legacy local disk.
  */
 export const serveMonthlyReport = asyncHandler(async (req, res) => {
   const { filename } = req.params;
@@ -2848,6 +2911,59 @@ export const serveMonthlyReport = asyncHandler(async (req, res) => {
     throw new ApiError(404, 'Report not found on this client');
   }
 
+  const contentType = match.mimeType || 'application/pdf';
+  const downloadName = match.originalName || filename;
+  const setPdfHeaders = () => {
+    res.setHeader('Content-Type', contentType);
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${encodeURIComponent(downloadName)}"`
+    );
+  };
+
+  // 1) Persistent GridFS
+  if (match.gridFsFileId) {
+    try {
+      const gridFile = await findMonthlyReportGridFile(match.gridFsFileId);
+      if (gridFile) {
+        setPdfHeaders();
+        const stream = openMonthlyReportGridStream(match.gridFsFileId);
+        stream.on('error', () => {
+          if (!res.headersSent) {
+            res
+              .status(500)
+              .json({
+                success: false,
+                message: 'Failed to stream monthly report PDF.',
+              });
+          } else {
+            res.end();
+          }
+        });
+        return stream.pipe(res);
+      }
+    } catch {
+      // fall through to base64 / disk
+    }
+  }
+
+  // 2) Embedded base64 backup on the lead document
+  if (
+    typeof match.contentBase64 === 'string' &&
+    match.contentBase64.trim()
+  ) {
+    try {
+      const buffer = Buffer.from(match.contentBase64.trim(), 'base64');
+      if (buffer.length > 0) {
+        setPdfHeaders();
+        return res.send(buffer);
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // 3) Legacy ephemeral disk path
   const absolutePath = path.join(
     process.cwd(),
     'uploads',
@@ -2856,19 +2972,12 @@ export const serveMonthlyReport = asyncHandler(async (req, res) => {
     filename
   );
 
-  if (!fs.existsSync(absolutePath)) {
-    throw new ApiError(404, 'Report file missing on disk');
+  if (fs.existsSync(absolutePath)) {
+    setPdfHeaders();
+    return res.sendFile(absolutePath);
   }
 
-  res.setHeader(
-    'Content-Type',
-    match.mimeType || 'application/pdf'
-  );
-  res.setHeader(
-    'Content-Disposition',
-    `inline; filename="${encodeURIComponent(match.originalName || filename)}"`
-  );
-  res.sendFile(absolutePath);
+  throw new ApiError(404, monthlyReportMissingMessage());
 });
 
 /**

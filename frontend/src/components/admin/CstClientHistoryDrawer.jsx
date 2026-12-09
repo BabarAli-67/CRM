@@ -1416,6 +1416,12 @@ export default function CstClientHistoryDrawer({ leadId, onClose }) {
                                   .filter(Boolean)
                                   .join(' · ') || '—'}
                               </p>
+                              {report.hasPersistentFile === false ? (
+                                <p className="mt-1 text-xs text-amber-400/90">
+                                  Legacy upload — file may be missing after
+                                  server restart; re-upload if View fails.
+                                </p>
+                              ) : null}
                             </div>
                             <div className="flex gap-2">
                               <button

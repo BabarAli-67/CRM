@@ -1,22 +1,11 @@
 import multer from 'multer';
 import path from 'path';
-import fs from 'fs';
-import { v4 as uuidv4 } from 'uuid';
 
-const UPLOAD_ROOT = path.join(process.cwd(), 'uploads', 'monthly-reports');
-fs.mkdirSync(UPLOAD_ROOT, { recursive: true });
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const dir = path.join(UPLOAD_ROOT, String(req.params.id));
-    fs.mkdirSync(dir, { recursive: true });
-    cb(null, dir);
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase() || '.pdf';
-    cb(null, `${uuidv4()}${ext}`);
-  },
-});
+/**
+ * Memory storage — PDF bytes are persisted to MongoDB GridFS in the controller
+ * so reports survive restarts/redeploys (local disk alone is ephemeral).
+ */
+const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
   const ext = path.extname(file.originalname || '').toLowerCase();

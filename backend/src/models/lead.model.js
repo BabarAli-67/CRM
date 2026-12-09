@@ -725,6 +725,8 @@ const leadSchema = new mongoose.Schema(
         },
         /**
          * Monthly report PDFs (Section F) — Tech uploads; CST views/downloads.
+         * File bytes live in MongoDB GridFS (`monthly_report_files`) via gridFsFileId.
+         * Legacy rows may only have relativePath on ephemeral disk.
          */
         monthlyReports: {
           type: [
@@ -737,7 +739,19 @@ const leadSchema = new mongoose.Schema(
               storedFilename: { type: String, required: true },
               mimeType: { type: String, default: 'application/pdf' },
               sizeBytes: { type: Number, default: null },
-              relativePath: { type: String, required: true },
+              relativePath: { type: String, default: null },
+              /** MongoDB GridFS file id — persistent across redeploys */
+              gridFsFileId: { type: String, default: null, trim: true },
+              /**
+               * Optional small-file backup (base64). Prefer gridFsFileId for new uploads.
+               * Kept off API list payloads via sanitization helpers.
+               */
+              contentBase64: { type: String, default: null },
+              storage: {
+                type: String,
+                enum: ['gridfs', 'disk', 'base64', 'hybrid'],
+                default: 'disk',
+              },
               uploadedBy: {
                 type: mongoose.Schema.Types.ObjectId,
                 ref: 'User',

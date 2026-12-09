@@ -36,6 +36,7 @@ import {
   resolveTechWorkspaceJd,
   toTechSafeClient,
 } from '../utils/techTeam.util.js';
+import { stripMonthlyReportBinaries } from '../utils/monthlyReportStorage.util.js';
 import { randomUUID } from 'crypto';
 
 /** Parse ?month=YYYY-MM for closed-sales scoping. Defaults to current PKT month. */
@@ -1124,6 +1125,8 @@ export const getLeadById = asyncHandler(async (req, res) => {
     // SA + Auditor: expose plain cardNumber/cvc from every stored alias.
     payloadLead = exposeStoredCardFieldsForAdmin(leadObj);
   }
+
+  stripMonthlyReportBinaries(payloadLead);
 
   res
     .status(200)
