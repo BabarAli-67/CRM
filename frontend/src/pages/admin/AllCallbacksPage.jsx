@@ -20,7 +20,6 @@ const ROLE_LABEL = {
   cst_manager: 'CST Manager',
   tech_team: 'Tech Team',
   super_admin: 'Super Admin',
-  admin: 'Auditor',
 };
 
 const DATE_PRESETS = [
@@ -281,7 +280,7 @@ export default function AllCallbacksPage() {
     <AdminShell title="Callbacks Monitor">
       <div className="space-y-6">
         <p className="text-sm text-zinc-400">
-          Team adherence · missed calls · outcomes · Super Admin & Auditor
+          Team adherence · missed calls · outcomes · Super Admin
         </p>
 
         <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

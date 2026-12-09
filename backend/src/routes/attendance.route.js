@@ -39,7 +39,7 @@ personalRouter.post('/check-out', markCheckOut);
 personalRouter.post('/extend', requestExtend);
 
 // Admin manage tier — both roles can read; only super_admin can write
-router.use('/manage', protect, restrictTo('super_admin', 'admin'), blockReadOnlyAdmin);
+router.use('/manage', protect, restrictTo('super_admin'), blockReadOnlyAdmin);
 router.get('/manage/late-requests', getLateQueue);
 router.get('/manage/grid', getGrid);
 router.get('/manage/export', exportGrid);

@@ -41,6 +41,57 @@ const TABS = [
   { id: 'techProjects', label: 'Tech Projects' },
 ];
 
+const PIPELINE_CSV_HEADERS = [
+  'Client Name',
+  'Client Main',
+  'Business Name',
+  'Personal Phone',
+  'Client Email',
+  'Source Link',
+];
+
+const escapeCsvCell = (value) => {
+  if (value === null || value === undefined) return '';
+  const s = String(value);
+  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+};
+
+const downloadPipelineCsv = (filename, rows) => {
+  const lines = [
+    PIPELINE_CSV_HEADERS.map(escapeCsvCell).join(','),
+    ...rows.map((row) => row.map(escapeCsvCell).join(',')),
+  ];
+  const blob = new Blob([lines.join('\r\n')], {
+    type: 'text/csv;charset=utf-8;',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+const csvClientEmail = (row) =>
+  row?.personalEmail || row?.businessEmail || row?.email || '';
+
+const csvSourceLink = (row) =>
+  row?.websiteLink || row?.businessLink || row?.gmbLink || '';
+
+/** Map a callback or lead row into the shared Pipeline CSV columns. */
+const toPipelineCsvRow = (row) => {
+  const clientName = row?.clientName || '';
+  return [
+    clientName,
+    clientName,
+    row?.businessName || '',
+    row?.personalPhone || '',
+    csvClientEmail(row),
+    csvSourceLink(row),
+  ];
+};
+
 const formatPkt = (value) => {
   if (!value) return '—';
   return new Date(value).toLocaleString('en-PK', {
@@ -76,17 +127,54 @@ const hasTechAssignee = (lead) => {
   );
 };
 
-/** Live tech milestones aligned with Admin Tech Dev / Test / Active. */
+/** Live tech milestones — In Progress buckets + Completed. */
 const TECH_LIVE_STATUSES = ['assigned', 'in_progress', 'ongoing_seo', 'completed'];
+const TECH_IN_PROGRESS_STATUSES = ['assigned', 'in_progress', 'ongoing_seo'];
 
-function SummaryCard({ label, value, hint }) {
-  return (
-    <div className={ADMIN_CARD}>
+const resolveTechProgress = (lead) => {
+  const status = lead?.handover?.techStatus || lead?.handover?.cstStatus;
+  if (status === 'completed') return 'completed';
+  if (TECH_IN_PROGRESS_STATUSES.includes(status)) return 'in_progress';
+  return null;
+};
+
+const techProgressLabel = (lead) => {
+  const progress = resolveTechProgress(lead);
+  if (progress === 'completed') return 'Completed';
+  if (progress === 'in_progress') return 'In Progress';
+  return lead?.handover?.cstStatus || lead?.handover?.techStatus || '—';
+};
+
+function SummaryCard({ label, value, hint, active, onClick }) {
+  const className = [
+    ADMIN_CARD,
+    onClick ? 'w-full text-left transition' : '',
+    onClick && active
+      ? 'border-[#FF4B26]/50 ring-2 ring-[#FF4B26]/25'
+      : onClick
+        ? 'hover:border-white/15'
+        : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const body = (
+    <>
       <p className={ADMIN_METRIC_LABEL}>{label}</p>
       <p className="mt-2 font-display text-3xl font-bold text-white">{value}</p>
       {hint ? <p className="mt-1 text-xs text-zinc-500">{hint}</p> : null}
-    </div>
+    </>
   );
+
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={className}>
+        {body}
+      </button>
+    );
+  }
+
+  return <div className={className}>{body}</div>;
 }
 
 function PipelineSummaryCards({ cards }) {
@@ -105,6 +193,8 @@ function PipelineSummaryCards({ cards }) {
           label={card.label}
           value={card.value}
           hint={card.hint}
+          active={card.active}
+          onClick={card.onClick}
         />
       ))}
     </section>
@@ -112,21 +202,20 @@ function PipelineSummaryCards({ cards }) {
 }
 
 /**
- * Unified Super Admin / Auditor pipeline.
- * Same component tree for both roles; write controls only when
- * useAuth().user.isAdmin === true (super_admin).
+ * Super Admin unified pipeline.
+ * Write controls when useAuth().user.isAdmin === true (super_admin).
  */
 export default function PipelineOverviewPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState('callbacks');
+  const [techProgressFilter, setTechProgressFilter] = useState('all');
   const [overrideTarget, setOverrideTarget] = useState(null);
   const [historyLeadId, setHistoryLeadId] = useState(null);
   const [flash, setFlash] = useState('');
   const [closedMonth, setClosedMonth] = useState(currentPktMonth);
   const closedMonthPinnedRef = useRef(false);
 
-  // Spec: isAdmin true ONLY for super_admin — Auditor is byte-identical minus writes
   const canWrite = user?.isAdmin === true;
   const liveClosedMonth = currentPktMonth();
 
@@ -288,22 +377,34 @@ export default function PipelineOverviewPage() {
     }
 
     if (tab === 'techProjects') {
-      let dev = 0;
-      let test = 0;
-      let active = 0;
+      let inProgress = 0;
+      let completed = 0;
       for (const lead of techProjects) {
-        const status = lead.handover?.techStatus || lead.handover?.cstStatus;
-        if (status === 'assigned') dev += 1;
-        else if (status === 'in_progress') test += 1;
-        else if (status === 'ongoing_seo') active += 1;
+        const progress = resolveTechProgress(lead);
+        if (progress === 'completed') completed += 1;
+        else if (progress === 'in_progress') inProgress += 1;
       }
       return [
-        { label: 'Total Tech Projects', value: techProjects.length },
-        { label: 'In Dev', value: dev, hint: 'Pending / development' },
-        { label: 'In Test', value: test, hint: 'In progress / review' },
         {
-          label: 'Active (Ongoing SEO)',
-          value: active,
+          label: 'All',
+          value: techProjects.length,
+          hint: 'In progress + completed',
+          active: techProgressFilter === 'all',
+          onClick: () => setTechProgressFilter('all'),
+        },
+        {
+          label: 'In Progress',
+          value: inProgress,
+          hint: 'Assigned · live · ongoing SEO',
+          active: techProgressFilter === 'in_progress',
+          onClick: () => setTechProgressFilter('in_progress'),
+        },
+        {
+          label: 'Completed',
+          value: completed,
+          hint: 'Finished Tech projects',
+          active: techProgressFilter === 'completed',
+          onClick: () => setTechProgressFilter('completed'),
         },
       ];
     }
@@ -316,6 +417,7 @@ export default function PipelineOverviewPage() {
     closedSales,
     handoverRows,
     techProjects,
+    techProgressFilter,
   ]);
 
   const invalidatePipeline = () => {
@@ -328,9 +430,7 @@ export default function PipelineOverviewPage() {
     <AdminShell title="Pipeline">
       <div className="space-y-6">
         <p className="text-sm text-zinc-400">
-          {canWrite
-            ? 'Super Admin · full pipeline with override controls'
-            : 'Auditor · read-only pipeline (identical layout)'}
+          Super Admin · full pipeline with override controls
         </p>
 
         {flash ? (
@@ -350,6 +450,9 @@ export default function PipelineOverviewPage() {
                 onClick={() => {
                   setFlash('');
                   setTab(item.id);
+                  if (item.id === 'techProjects') {
+                    setTechProgressFilter('all');
+                  }
                 }}
                 className={`relative flex-1 rounded-xl px-4 py-2.5 font-display text-sm font-semibold transition sm:flex-none ${
                   active
@@ -412,6 +515,7 @@ export default function PipelineOverviewPage() {
         {tab === 'techProjects' ? (
           <TechProjectsPanel
             leads={techProjects}
+            progressFilter={techProgressFilter}
             isLoading={leadsQuery.isLoading}
             isError={leadsQuery.isError}
             error={leadsQuery.error}
@@ -480,9 +584,27 @@ function CallbacksPanel({ query }) {
     resetKey: 'callbacks',
     dateFields: ['callbackAt', 'updatedAt', 'createdAt'],
   });
+
+  const exportCsv = () => {
+    downloadPipelineCsv(
+      `pipeline-callbacks-${new Date().toISOString().slice(0, 10)}.csv`,
+      rows.map(toPipelineCsvRow)
+    );
+  };
+
   return (
     <div className="space-y-3">
-      <PipelineSectionHeading>Callbacks</PipelineSectionHeading>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PipelineSectionHeading>Callbacks</PipelineSectionHeading>
+        <button
+          type="button"
+          onClick={exportCsv}
+          disabled={!rows.length}
+          className={`${ADMIN_BTN_GHOST} disabled:cursor-not-allowed disabled:opacity-40`}
+        >
+          Export CSV
+        </button>
+      </div>
       <AdminTableScroll>
         <LoadingOrError
           isLoading={query.isLoading}
@@ -547,9 +669,26 @@ function ActiveLeadsPanel({ leads, isLoading, isError, error, onViewDetails }) {
     dateFields: ['updatedAt', 'createdAt'],
   });
 
+  const exportCsv = () => {
+    downloadPipelineCsv(
+      `pipeline-active-leads-${new Date().toISOString().slice(0, 10)}.csv`,
+      (leads || []).map(toPipelineCsvRow)
+    );
+  };
+
   return (
     <div className="space-y-3">
-      <PipelineSectionHeading>Active Leads</PipelineSectionHeading>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PipelineSectionHeading>Active Leads</PipelineSectionHeading>
+        <button
+          type="button"
+          onClick={exportCsv}
+          disabled={!leads?.length}
+          className={`${ADMIN_BTN_GHOST} disabled:cursor-not-allowed disabled:opacity-40`}
+        >
+          Export CSV
+        </button>
+      </div>
       <AdminTableScroll>
         <LoadingOrError
           isLoading={isLoading}
@@ -624,9 +763,27 @@ function ClosedSalesPanel({
     resetKey: `closedSales:${month}`,
     dateFields: ['closedAt', 'updatedAt'],
   });
+
+  const exportCsv = () => {
+    downloadPipelineCsv(
+      `pipeline-closed-sales-${month}.csv`,
+      (leads || []).map(toPipelineCsvRow)
+    );
+  };
+
   return (
     <section className="space-y-3">
-      <PipelineSectionHeading>Closed Sales</PipelineSectionHeading>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PipelineSectionHeading>Closed Sales</PipelineSectionHeading>
+        <button
+          type="button"
+          onClick={exportCsv}
+          disabled={!leads?.length}
+          className={`${ADMIN_BTN_GHOST} disabled:cursor-not-allowed disabled:opacity-40`}
+        >
+          Export CSV
+        </button>
+      </div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="text-sm text-zinc-400">
           {formatPktMonthLabel(month)} (PKT)
@@ -794,33 +951,47 @@ function HandoverPanel({ query, canWrite, onOverride, onViewDetails }) {
 
 function TechProjectsPanel({
   leads,
+  progressFilter = 'all',
   isLoading,
   isError,
   error,
   canWrite,
   onOverride,
 }) {
-  const limited = useLimitedList(leads, {
-    resetKey: 'techProjects',
+  const filteredLeads = useMemo(() => {
+    if (progressFilter === 'all') return leads;
+    return leads.filter((lead) => resolveTechProgress(lead) === progressFilter);
+  }, [leads, progressFilter]);
+
+  const limited = useLimitedList(filteredLeads, {
+    resetKey: `techProjects:${progressFilter}`,
     dateFields: ['handover.assignedAt', 'updatedAt'],
   });
   return (
     <div className="space-y-3">
       <PipelineSectionHeading>Tech Projects</PipelineSectionHeading>
+      <p className="text-sm text-zinc-500">
+        {limited.visibleCount} of {filteredLeads.length} shown
+        {progressFilter !== 'all'
+          ? ` · ${
+              progressFilter === 'completed' ? 'Completed' : 'In Progress'
+            }`
+          : ''}
+      </p>
       <AdminTableScroll>
         <LoadingOrError
           isLoading={isLoading}
           isError={isError}
           error={error}
-          rows={leads}
-          empty="No tech projects."
+          rows={filteredLeads}
+          empty="No tech projects match this filter."
         >
           <table className="min-w-full text-left text-sm text-zinc-200">
             <thead className={ADMIN_THEAD}>
               <tr>
                 <th className="px-4 py-3">Business</th>
                 <th className="px-4 py-3">Tech</th>
-                <th className="px-4 py-3">Milestone</th>
+                <th className="px-4 py-3">Stage</th>
                 <th className="px-4 py-3">Assigned (PKT)</th>
                 <th className="px-4 py-3">Actions</th>
               </tr>
@@ -839,9 +1010,7 @@ function TechProjectsPanel({
                   <td className="px-4 py-3">
                     {personLabel(row.handover?.assignedTechId)}
                   </td>
-                  <td className="px-4 py-3">
-                    {row.handover?.cstStatus || '—'}
-                  </td>
+                  <td className="px-4 py-3">{techProgressLabel(row)}</td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     {formatPkt(row.handover?.assignedAt)}
                   </td>

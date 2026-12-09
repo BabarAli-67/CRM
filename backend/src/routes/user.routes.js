@@ -12,7 +12,6 @@ router.get(
     'sales_agent',
     'closer',
     'super_admin',
-    'admin',
     'cst_manager',
     'tech_team',
     'tech_head'

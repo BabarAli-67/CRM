@@ -12,7 +12,6 @@ import {
   Workflow,
 } from 'lucide-react';
 import DepartmentShell from '../department/DepartmentShell.jsx';
-import useAuth from '../../hooks/useAuth.hook.js';
 
 const TITLE_BY_TAB = {
   operations: 'Live Operations',
@@ -20,12 +19,11 @@ const TITLE_BY_TAB = {
   logs: 'Attendance Logs',
 };
 
-function resolveAdminHome(role) {
-  return role === 'admin' ? '/admin/monitor' : '/admin';
+function resolveAdminHome() {
+  return '/admin';
 }
 
-function resolveAdminRoleLabel(role) {
-  if (role === 'admin') return 'Admin Auditor';
+function resolveAdminRoleLabel() {
   return 'Super Admin';
 }
 
@@ -45,15 +43,13 @@ function resolveAdminTitle(pathname, search, overrideTitle) {
 }
 
 /**
- * Shared Super Admin + Auditor left-sidebar shell (matches Tech Head / Tech Team).
- * Layout only — does not change permissions or read-only behavior.
+ * Super Admin left-sidebar shell (matches Tech Head / Tech Team).
+ * Layout only — does not change permissions.
  */
 export default function AdminShell({ title, children }) {
-  const { user } = useAuth();
   const location = useLocation();
-  const role = user?.role;
-  const homePath = resolveAdminHome(role);
-  const roleLabel = resolveAdminRoleLabel(role);
+  const homePath = resolveAdminHome();
+  const roleLabel = resolveAdminRoleLabel();
   const pageTitle = resolveAdminTitle(
     location.pathname,
     location.search,

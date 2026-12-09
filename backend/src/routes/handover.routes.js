@@ -58,20 +58,20 @@ router.use(protect);
 
 router.get(
   '/queue',
-  restrictTo('cst_manager', 'super_admin', 'admin'),
+  restrictTo('cst_manager', 'super_admin'),
   blockReadOnlyAdmin,
   getHandoverQueue
 );
 
 router.get(
   '/tech-pipeline',
-  restrictTo('cst_manager', 'super_admin', 'admin'),
+  restrictTo('cst_manager', 'super_admin'),
   getTechPipeline
 );
 
 router.get(
   '/cst-clients',
-  restrictTo('cst_manager', 'super_admin', 'admin'),
+  restrictTo('cst_manager', 'super_admin'),
   getCstClients
 );
 
@@ -210,7 +210,7 @@ router.patch(
 
 router.get(
   '/:id/signed-document',
-  restrictTo('cst_manager', 'super_admin', 'admin', 'tech_team'),
+  restrictTo('cst_manager', 'super_admin', 'tech_team'),
   serveClientSignedDocument
 );
 
@@ -245,13 +245,13 @@ router.patch(
 
 router.get(
   '/:id/comments/:commentId/files/:filename',
-  restrictTo('cst_manager', 'tech_team', 'tech_head', 'super_admin', 'admin'),
+  restrictTo('cst_manager', 'tech_team', 'tech_head', 'super_admin'),
   serveClientCommentAttachment
 );
 
 router.delete(
   '/:id/comments/:commentId/files/:filename',
-  restrictTo('cst_manager', 'tech_team', 'tech_head', 'super_admin', 'admin'),
+  restrictTo('cst_manager', 'tech_team', 'tech_head', 'super_admin'),
   deleteClientCommentAttachment
 );
 
@@ -280,7 +280,7 @@ router.post(
 
 router.get(
   '/:id/monthly-reports/:filename',
-  restrictTo('cst_manager', 'tech_team', 'tech_head', 'super_admin', 'admin'),
+  restrictTo('cst_manager', 'tech_team', 'tech_head', 'super_admin'),
   serveMonthlyReport
 );
 
@@ -343,7 +343,7 @@ router.patch(
 // auditor-specific 403 rather than a generic role deny.
 router.patch(
   '/:id/reassign',
-  restrictTo('super_admin', 'admin'),
+  restrictTo('super_admin'),
   blockReadOnlyAdmin,
   reassignHandover
 );

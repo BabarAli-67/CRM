@@ -63,7 +63,7 @@ export const createUser = asyncHandler(async (req, res) => {
   if (!allowedRoles.includes(nextRole)) {
     throw new ApiError(
       403,
-      'Forbidden: Admin (Auditor) and Tech Head are provisioned via .env; Tech specialists are created by Tech Head only'
+      'Forbidden: Tech Head is provisioned via .env; Tech specialists are created by Tech Head only'
     );
   }
 
@@ -223,7 +223,7 @@ export const updateUserProfile = asyncHandler(async (req, res) => {
   if (role !== undefined) {
     const nextRole = String(role).trim();
     // Do not allow promoting into env-only or Tech Head–owned roles via SA roster.
-    if (['admin', 'tech_head', 'tech_team', 'super_admin'].includes(nextRole)) {
+    if (['tech_head', 'tech_team', 'super_admin'].includes(nextRole)) {
       throw new ApiError(
         403,
         'Forbidden: cannot assign Admin, Tech Head, or Tech Team via this endpoint'

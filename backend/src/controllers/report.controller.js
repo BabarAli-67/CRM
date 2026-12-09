@@ -64,6 +64,40 @@ const userLookup = (localField, as) => [
   },
 ];
 
+/** Merge approved directory users with period stats so zero-activity accounts still appear. */
+const mergeMonthlyDirectory = (users, statsRows, idKey, defaults) => {
+  const statsMap = new Map(
+    (Array.isArray(statsRows) ? statsRows : []).map((row) => [
+      String(row[idKey]),
+      row,
+    ])
+  );
+
+  return (Array.isArray(users) ? users : [])
+    .map((user) => {
+      const id = String(user._id);
+      const stats = statsMap.get(id) || {};
+      return {
+        ...defaults,
+        ...stats,
+        [idKey]: user._id,
+        fullName: user.fullName || null,
+        username: user.username || null,
+        email: user.username || user.email || null,
+      };
+    })
+    .sort((a, b) => {
+      const metricKeys = Object.keys(defaults);
+      for (const key of metricKeys) {
+        const diff = (Number(b[key]) || 0) - (Number(a[key]) || 0);
+        if (diff !== 0) return diff;
+      }
+      const nameA = String(a.fullName || a.username || '').toLowerCase();
+      const nameB = String(b.fullName || b.username || '').toLowerCase();
+      return nameA.localeCompare(nameB);
+    });
+};
+
 export const getMonthlyReport = asyncHandler(async (req, res) => {
   const { start, end, month, year } = resolveMonthRange(
     req.query.month,
@@ -75,7 +109,42 @@ export const getMonthlyReport = asyncHandler(async (req, res) => {
     closedAt: { $gte: start, $lt: end },
   };
 
-  const [perAgent, perCloser, perTech] = await Promise.all([
+  const userSelect = '_id fullName username email role jd status';
+
+  const [
+    agentUsers,
+    closerUsers,
+    techUsers,
+    techHeadUsers,
+    internUsers,
+    agentStats,
+    closerStats,
+    techStats,
+    techHeadIncomingCount,
+    techHeadAssignedActiveCount,
+    techHeadCompletedCount,
+    internStats,
+  ] = await Promise.all([
+    User.find({ role: 'sales_agent', status: 'approved' })
+      .select(userSelect)
+      .lean(),
+    User.find({ role: 'closer', status: 'approved' })
+      .select(userSelect)
+      .lean(),
+    User.find({
+      role: 'tech_team',
+      status: 'approved',
+      jd: { $nin: ['Intern'] },
+    })
+      .select(userSelect)
+      .lean(),
+    User.find({ role: 'tech_head', status: 'approved' })
+      .select(userSelect)
+      .lean(),
+    User.find({ role: 'tech_team', status: 'approved', jd: 'Intern' })
+      .select(userSelect)
+      .lean(),
+
     Lead.aggregate([
       { $match: { ...closedMatch, agentId: { $ne: null } } },
       {
@@ -89,19 +158,14 @@ export const getMonthlyReport = asyncHandler(async (req, res) => {
           },
         },
       },
-      ...userLookup('_id', 'agent'),
       {
         $project: {
           _id: 0,
           agentId: '$_id',
-          fullName: '$agent.fullName',
-          username: '$agent.username',
-          email: '$agent.username',
           closedCount: 1,
           totalSalesAmount: 1,
         },
       },
-      { $sort: { closedCount: -1, totalSalesAmount: -1, agentId: 1 } },
     ]),
 
     Lead.aggregate([
@@ -117,19 +181,14 @@ export const getMonthlyReport = asyncHandler(async (req, res) => {
           },
         },
       },
-      ...userLookup('_id', 'closer'),
       {
         $project: {
           _id: 0,
           closerId: '$_id',
-          fullName: '$closer.fullName',
-          username: '$closer.username',
-          email: '$closer.username',
           closedCount: 1,
           totalSalesAmount: 1,
         },
       },
-      { $sort: { closedCount: -1, totalSalesAmount: -1, closerId: 1 } },
     ]),
 
     // Schema stores milestone progress on handover.cstStatus (not a separate milestone field)
@@ -153,14 +212,10 @@ export const getMonthlyReport = asyncHandler(async (req, res) => {
           },
         },
       },
-      ...userLookup('_id', 'tech'),
       {
         $project: {
           _id: 0,
           techId: '$_id',
-          fullName: '$tech.fullName',
-          username: '$tech.username',
-          email: '$tech.username',
           completedCount: 1,
           avgCompletionMs: { $round: ['$avgCompletionMs', 0] },
           avgCompletionHours: {
@@ -168,9 +223,308 @@ export const getMonthlyReport = asyncHandler(async (req, res) => {
           },
         },
       },
-      { $sort: { completedCount: -1, techId: 1 } },
+    ]),
+
+    // Tech Head lifecycle (selected PKT month) — Incoming Queue:
+    // closed-sale handovers that arrived for Tech review, not yet assigned to a
+    // specialist, and not completed. Safe when optional timestamps are missing.
+    Lead.countDocuments({
+      stage: 'closed_sale',
+      $and: [
+        {
+          $nor: [
+            { 'handover.cstStatus': 'completed' },
+            { 'handover.techStatus': 'completed' },
+          ],
+        },
+        {
+          $nor: [
+            { 'handover.assignedTechId': { $ne: null } },
+            { 'handover.assignedTechIds.0': { $exists: true } },
+          ],
+        },
+        {
+          $or: [
+            { 'handover.handedOverAt': { $gte: start, $lt: end } },
+            { 'handover.onboardedAt': { $gte: start, $lt: end } },
+            { closedAt: { $gte: start, $lt: end } },
+          ],
+        },
+      ],
+    }),
+
+    // Tech Head lifecycle — Assigned Projects (specialist assigned, still active).
+    Lead.countDocuments({
+      stage: 'closed_sale',
+      $and: [
+        {
+          $nor: [
+            { 'handover.cstStatus': 'completed' },
+            { 'handover.techStatus': 'completed' },
+          ],
+        },
+        {
+          $or: [
+            { 'handover.assignedTechId': { $ne: null } },
+            { 'handover.assignedTechIds.0': { $exists: true } },
+          ],
+        },
+        {
+          $or: [
+            {
+              'handover.cstStatus': {
+                $in: ['assigned', 'in_progress', 'ongoing_seo', 'onboarded'],
+              },
+            },
+            {
+              'handover.techStatus': {
+                $in: ['assigned', 'in_progress', 'ongoing_seo'],
+              },
+            },
+          ],
+        },
+        {
+          $or: [
+            { 'handover.assignedAt': { $gte: start, $lt: end } },
+            {
+              $and: [
+                {
+                  $or: [
+                    { 'handover.assignedAt': null },
+                    { 'handover.assignedAt': { $exists: false } },
+                  ],
+                },
+                {
+                  $or: [
+                    { 'handover.handedOverAt': { $gte: start, $lt: end } },
+                    { 'handover.onboardedAt': { $gte: start, $lt: end } },
+                    { closedAt: { $gte: start, $lt: end } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+
+    // Tech Head lifecycle — Completed Projects in the selected PKT month.
+    Lead.countDocuments({
+      stage: 'closed_sale',
+      $and: [
+        {
+          $or: [
+            { 'handover.cstStatus': 'completed' },
+            { 'handover.techStatus': 'completed' },
+          ],
+        },
+        {
+          $or: [
+            { 'handover.completedAt': { $gte: start, $lt: end } },
+            {
+              $and: [
+                {
+                  $or: [
+                    { 'handover.completedAt': null },
+                    { 'handover.completedAt': { $exists: false } },
+                  ],
+                },
+                {
+                  $or: [
+                    { 'handover.assignedAt': { $gte: start, $lt: end } },
+                    { 'handover.handedOverAt': { $gte: start, $lt: end } },
+                    { closedAt: { $gte: start, $lt: end } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+
+    // Intern mentor tasks scoped to the selected PKT month.
+    Lead.aggregate([
+      { $match: { 'handover.internTasks.0': { $exists: true } } },
+      { $unwind: '$handover.internTasks' },
+      {
+        $match: {
+          'handover.internTasks.assignedToUserId': { $ne: null },
+          $or: [
+            {
+              'handover.internTasks.createdAt': { $gte: start, $lt: end },
+            },
+            {
+              'handover.internTasks.submittedAt': { $gte: start, $lt: end },
+            },
+          ],
+        },
+      },
+      {
+        $group: {
+          _id: '$handover.internTasks.assignedToUserId',
+          assignedCount: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $gte: ['$handover.internTasks.createdAt', start] },
+                    { $lt: ['$handover.internTasks.createdAt', end] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+          completedCount: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ['$handover.internTasks.status', 'Submitted'] },
+                    {
+                      $gte: ['$handover.internTasks.submittedAt', start],
+                    },
+                    { $lt: ['$handover.internTasks.submittedAt', end] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+          pendingCount: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ['$handover.internTasks.status', 'Pending'] },
+                    { $gte: ['$handover.internTasks.createdAt', start] },
+                    { $lt: ['$handover.internTasks.createdAt', end] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+          inProgressCount: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    {
+                      $eq: ['$handover.internTasks.status', 'In Progress'],
+                    },
+                    { $gte: ['$handover.internTasks.createdAt', start] },
+                    { $lt: ['$handover.internTasks.createdAt', end] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+          avgCompletionMs: {
+            $avg: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ['$handover.internTasks.status', 'Submitted'] },
+                    {
+                      $gte: ['$handover.internTasks.submittedAt', start],
+                    },
+                    { $lt: ['$handover.internTasks.submittedAt', end] },
+                    { $ne: ['$handover.internTasks.createdAt', null] },
+                    { $ne: ['$handover.internTasks.submittedAt', null] },
+                  ],
+                },
+                {
+                  $subtract: [
+                    '$handover.internTasks.submittedAt',
+                    '$handover.internTasks.createdAt',
+                  ],
+                },
+                null,
+              ],
+            },
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          internId: '$_id',
+          assignedCount: 1,
+          completedCount: 1,
+          pendingCount: 1,
+          inProgressCount: 1,
+          avgCompletionMs: {
+            $cond: [
+              { $eq: [{ $type: '$avgCompletionMs' }, 'missing'] },
+              null,
+              { $round: ['$avgCompletionMs', 0] },
+            ],
+          },
+          avgCompletionHours: {
+            $cond: [
+              {
+                $or: [
+                  { $eq: [{ $type: '$avgCompletionMs' }, 'missing'] },
+                  { $eq: ['$avgCompletionMs', null] },
+                ],
+              },
+              null,
+              {
+                $round: [
+                  { $divide: ['$avgCompletionMs', 1000 * 60 * 60] },
+                  2,
+                ],
+              },
+            ],
+          },
+        },
+      },
     ]),
   ]);
+
+  const perAgent = mergeMonthlyDirectory(agentUsers, agentStats, 'agentId', {
+    closedCount: 0,
+    totalSalesAmount: 0,
+  });
+  const perCloser = mergeMonthlyDirectory(closerUsers, closerStats, 'closerId', {
+    closedCount: 0,
+    totalSalesAmount: 0,
+  });
+  const perTech = mergeMonthlyDirectory(techUsers, techStats, 'techId', {
+    completedCount: 0,
+    avgCompletionMs: null,
+    avgCompletionHours: null,
+  });
+  // Tech Head section shows the department lifecycle for the selected month.
+  // Counts are period-scoped and stamped onto each approved Tech Head row.
+  const techHeadLifecycle = {
+    incomingQueueCount: Number(techHeadIncomingCount) || 0,
+    assignedProjectsCount: Number(techHeadAssignedActiveCount) || 0,
+    completedProjectsCount: Number(techHeadCompletedCount) || 0,
+  };
+  const perTechHead = mergeMonthlyDirectory(techHeadUsers, [], 'techHeadId', {
+    incomingQueueCount: 0,
+    assignedProjectsCount: 0,
+    completedProjectsCount: 0,
+  }).map((row) => ({
+    ...row,
+    ...techHeadLifecycle,
+  }));
+  const perIntern = mergeMonthlyDirectory(internUsers, internStats, 'internId', {
+    assignedCount: 0,
+    completedCount: 0,
+    pendingCount: 0,
+    inProgressCount: 0,
+    avgCompletionMs: null,
+    avgCompletionHours: null,
+  });
 
   res.status(200).json(
     new ApiResponse(
@@ -179,7 +533,9 @@ export const getMonthlyReport = asyncHandler(async (req, res) => {
         period: { month, year, timezone: TZ, start, end },
         perAgent,
         perCloser,
+        perTechHead,
         perTech,
+        perIntern,
       },
       'Monthly performance report retrieved'
     )
@@ -796,7 +1152,27 @@ const resolveAssignedCstManager = (lead) => {
  * GET /reports/cst-department
  * Super Admin + Auditor (read-only GET) — CST clients, payments, tech status.
  */
-export const getCstDepartmentReport = asyncHandler(async (_req, res) => {
+/** Best-effort CST client activity timestamp for period scoping. */
+const resolveCstClientActivityAt = (lead) =>
+  lead?.handover?.handedOverAt ||
+  lead?.closedAt ||
+  lead?.updatedAt ||
+  lead?.createdAt ||
+  null;
+
+/**
+ * Include undated rows/clients so legacy records without payment/activity
+ * timestamps are not dropped by period filters.
+ */
+const inRangeOrUndated = (value, start, end) => {
+  if (!value) return true;
+  return inRange(value, start, end);
+};
+
+export const getCstDepartmentReport = asyncHandler(async (req, res) => {
+  const range = resolveSalesDepartmentRange(req.query);
+  const { start, end, preset, label } = range;
+
   const leads = await Lead.find({
     stage: 'closed_sale',
     'handover.cstStatus': { $in: CST_DEPARTMENT_STATUSES },
@@ -819,27 +1195,54 @@ export const getCstDepartmentReport = asyncHandler(async (_req, res) => {
   let unpaidPendingClients = 0;
   let cstUpsellRevenue = 0;
   let cstRetentionRevenue = 0;
+  let salesToCstHandoffs = 0;
 
-  const clients = leads.map((lead) => {
-    const revenue = computeClientRevenue(lead);
-    const isPaid = revenue.totalPending < 0.009;
-    if (isPaid) paidClients += 1;
-    else unpaidPendingClients += 1;
+  const clients = [];
+
+  for (const lead of leads) {
+    const activityAt = resolveCstClientActivityAt(lead);
+    const handoffInPeriod = inRangeOrUndated(activityAt, start, end);
 
     const ledger = Array.isArray(lead.handover?.upsellLedger)
       ? lead.handover.upsellLedger
       : [];
-    for (const row of ledger) {
-      if (!isCstUpsellLedgerRow(row)) continue;
-      cstUpsellRevenue += money(row.totalAmount);
-    }
     const history = Array.isArray(lead.handover?.retention?.history)
       ? lead.handover.retention.history
       : [];
+
+    let periodUpsell = 0;
+    let periodRetention = 0;
+    let hasPeriodRevenueActivity = false;
+
+    for (const row of ledger) {
+      if (!isCstUpsellLedgerRow(row)) continue;
+      if (!inRangeOrUndated(row.createdAt, start, end)) continue;
+      periodUpsell += money(row.totalAmount);
+      hasPeriodRevenueActivity = true;
+    }
     for (const row of history) {
-      cstRetentionRevenue += money(row.amount);
+      if (!inRangeOrUndated(row.paidAt, start, end)) continue;
+      periodRetention += money(row.amount);
+      hasPeriodRevenueActivity = true;
     }
 
+    // Period-scoped revenue always accumulates from matching rows.
+    cstUpsellRevenue += periodUpsell;
+    cstRetentionRevenue += periodRetention;
+
+    // Client list: handoff in period, undated clients, or period revenue activity.
+    if (!handoffInPeriod && !hasPeriodRevenueActivity) {
+      continue;
+    }
+
+    if (handoffInPeriod) {
+      salesToCstHandoffs += 1;
+    }
+
+    const revenue = computeClientRevenue(lead);
+    const isPaid = revenue.totalPending < 0.009;
+    if (isPaid) paidClients += 1;
+    else unpaidPendingClients += 1;
 
     const cstStatus = lead.handover?.cstStatus || null;
     const techMembers = [];
@@ -862,7 +1265,7 @@ export const getCstDepartmentReport = asyncHandler(async (_req, res) => {
       : [];
     for (const u of ids) pushMember(u);
 
-    return {
+    clients.push({
       leadId: lead._id,
       businessName: lead.businessName || null,
       clientName: lead.clientName || null,
@@ -881,16 +1284,24 @@ export const getCstDepartmentReport = asyncHandler(async (_req, res) => {
       closedAt: lead.closedAt || null,
       projectNumber: lead.handover?.projectNumber ?? null,
       techMembers,
-    };
-  });
+      periodUpsellRevenue: periodUpsell,
+      periodRetentionRevenue: periodRetention,
+    });
+  }
 
-  const salesToCstHandoffs = clients.length;
   const totalClients = clients.length;
 
   res.status(200).json(
     new ApiResponse(
       200,
       {
+        period: {
+          preset,
+          label,
+          timezone: TZ,
+          start,
+          end,
+        },
         summary: {
           salesToCstHandoffs,
           totalClients,

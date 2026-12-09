@@ -37,7 +37,7 @@ export const resolveTechWorkspaceJd = (user) => {
 export const canUseSeoPortfolioTools = (user) => {
   if (!user) return false;
   if (user.role === 'tech_head' || user.role === 'cst_manager') return true;
-  if (user.role === 'super_admin' || user.role === 'admin') return true;
+  if (user.role === 'super_admin') return true;
   return resolveTechWorkspaceJd(user) === 'SEO Expert';
 };
 
@@ -280,7 +280,7 @@ export const resolveCommentVisibility = (comment) => {
   const r = commentAuthorRole(comment);
   if (r === 'tech_team') return 'tech';
   if (r === 'cst_manager') return 'cst';
-  if (r === 'super_admin' || r === 'admin') {
+  if (r === 'super_admin') {
     if (isTechForwardHandoffComment(comment)) return 'tech';
     return 'cst';
   }

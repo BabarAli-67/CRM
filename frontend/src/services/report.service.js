@@ -25,9 +25,12 @@ export const setSalesTarget = async (userId, payload) => {
   return response.data.data;
 };
 
-/** CST department clients + payment / tech summary (Admin + Auditor). */
-export const getCstDepartmentReport = async () => {
-  const response = await api.get('/reports/cst-department');
+/**
+ * CST department clients + payment / tech summary (Admin + Auditor).
+ * @param {{ preset?: 'today'|'week'|'month'|'custom', from?: string, to?: string }} [params]
+ */
+export const getCstDepartmentReport = async (params = {}) => {
+  const response = await api.get('/reports/cst-department', { params });
   return response.data.data;
 };
 

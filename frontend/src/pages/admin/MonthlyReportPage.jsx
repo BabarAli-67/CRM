@@ -117,6 +117,29 @@ export default function MonthlyReportPage() {
         'totalSalesAmount',
         r.totalSalesAmount,
       ]),
+      ...(data.perTechHead || []).flatMap((r) => [
+        [
+          'Tech Head',
+          r.fullName || '',
+          r.username || r.email || '',
+          'incomingQueueCount',
+          r.incomingQueueCount,
+        ],
+        [
+          'Tech Head',
+          r.fullName || '',
+          r.username || r.email || '',
+          'assignedProjectsCount',
+          r.assignedProjectsCount,
+        ],
+        [
+          'Tech Head',
+          r.fullName || '',
+          r.username || r.email || '',
+          'completedProjectsCount',
+          r.completedProjectsCount,
+        ],
+      ]),
       ...(data.perTech || []).map((r) => [
         'Tech',
         r.fullName || '',
@@ -131,6 +154,43 @@ export default function MonthlyReportPage() {
         'avgCompletionHours',
         r.avgCompletionHours,
       ]),
+      ...(data.perIntern || []).flatMap((r) => [
+        [
+          'Intern',
+          r.fullName || '',
+          r.username || r.email || '',
+          'assignedCount',
+          r.assignedCount,
+        ],
+        [
+          'Intern',
+          r.fullName || '',
+          r.username || r.email || '',
+          'completedCount',
+          r.completedCount,
+        ],
+        [
+          'Intern',
+          r.fullName || '',
+          r.username || r.email || '',
+          'pendingCount',
+          r.pendingCount,
+        ],
+        [
+          'Intern',
+          r.fullName || '',
+          r.username || r.email || '',
+          'inProgressCount',
+          r.inProgressCount,
+        ],
+        [
+          'Intern',
+          r.fullName || '',
+          r.username || r.email || '',
+          'avgCompletionHours',
+          r.avgCompletionHours,
+        ],
+      ]),
     ];
 
     downloadCsv(
@@ -143,7 +203,8 @@ export default function MonthlyReportPage() {
     <AdminShell title="Reports">
       <div className="space-y-6">
         <p className="text-sm text-zinc-400">
-          Agents · Closers · Tech · Asia/Karachi calendar month
+          Agents · Closers · Tech Head · Tech · Interns · Asia/Karachi calendar
+          month · read-only for Auditor
         </p>
 
         <div
@@ -206,7 +267,7 @@ export default function MonthlyReportPage() {
           <div className="space-y-8">
             <ReportTable
               title="Sales Agents"
-              empty="No agent closes this month."
+              empty="No approved Sales Agents found."
               columns={['Name', 'Username', 'Closed', 'Total sales']}
               rows={(data?.perAgent || []).map((r) => [
                 r.fullName || '—',
@@ -217,7 +278,7 @@ export default function MonthlyReportPage() {
             />
             <ReportTable
               title="Closers"
-              empty="No closer closes this month."
+              empty="No approved Closers found."
               columns={['Name', 'Username', 'Closed', 'Total sales']}
               rows={(data?.perCloser || []).map((r) => [
                 r.fullName || '—',
@@ -227,8 +288,26 @@ export default function MonthlyReportPage() {
               ])}
             />
             <ReportTable
+              title="Tech Head"
+              empty="No approved Tech Head accounts found."
+              columns={[
+                'Name',
+                'Username',
+                'Incoming Queue',
+                'Assigned Projects',
+                'Completed Projects',
+              ]}
+              rows={(data?.perTechHead || []).map((r) => [
+                r.fullName || '—',
+                r.username || r.email || '—',
+                r.incomingQueueCount ?? 0,
+                r.assignedProjectsCount ?? 0,
+                r.completedProjectsCount ?? 0,
+              ])}
+            />
+            <ReportTable
               title="Tech Team"
-              empty="No tech completions this month."
+              empty="No approved Tech accounts found."
               columns={[
                 'Name',
                 'Username',
@@ -239,6 +318,28 @@ export default function MonthlyReportPage() {
                 r.fullName || '—',
                 r.username || r.email || '—',
                 r.completedCount ?? 0,
+                r.avgCompletionHours ?? '—',
+              ])}
+            />
+            <ReportTable
+              title="Interns"
+              empty="No approved Intern accounts found."
+              columns={[
+                'Name',
+                'Username',
+                'Assigned',
+                'Completed',
+                'Pending',
+                'In Progress',
+                'Avg completion (hrs)',
+              ]}
+              rows={(data?.perIntern || []).map((r) => [
+                r.fullName || '—',
+                r.username || r.email || '—',
+                r.assignedCount ?? 0,
+                r.completedCount ?? 0,
+                r.pendingCount ?? 0,
+                r.inProgressCount ?? 0,
                 r.avgCompletionHours ?? '—',
               ])}
             />

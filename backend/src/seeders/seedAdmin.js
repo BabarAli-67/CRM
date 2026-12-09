@@ -155,19 +155,23 @@ const seedAdmin = async () => {
     );
   }
 
-  // Admin (Auditor) — never public register
-  await ensureEnvProvisionedUser({
-    username: resolveUsername(
-      env.AUDITOR_USERNAME,
-      env.AUDITOR_EMAIL,
-      'auditor'
-    ),
-    fullName: env.AUDITOR_NAME,
-    password: env.AUDITOR_PASSWORD,
-    role: 'admin',
-    isAdmin: false,
-    email: env.AUDITOR_EMAIL || null,
-  });
+  // Retire legacy Auditor (admin) accounts — role removed from the product
+  try {
+    const retired = await User.collection.updateMany(
+      { role: 'admin' },
+      {
+        $set: { status: 'rejected', isAdmin: false },
+        $unset: { role: '' },
+      }
+    );
+    if (retired?.modifiedCount) {
+      console.log(
+        `Retired ${retired.modifiedCount} legacy Auditor (admin) account(s).`
+      );
+    }
+  } catch (err) {
+    console.warn('Auditor retirement skipped:', err.message);
+  }
 
   // Tech Head — never public register; creates Tech specialists in-app
   await ensureEnvProvisionedUser({

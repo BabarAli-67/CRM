@@ -29,7 +29,7 @@ export const rejectPrivilegedRegistration = (req, _res, next) => {
     return next(
       new ApiError(
         403,
-        'Forbidden: Admin (Auditor), Tech Head, and Tech specialists cannot self-register.'
+        'Forbidden: Tech Head and Tech specialists cannot self-register.'
       )
     );
   }

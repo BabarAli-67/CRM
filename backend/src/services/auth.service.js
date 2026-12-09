@@ -71,7 +71,7 @@ export const registerUser = async ({
   if (!roleKey || FORBIDDEN_PUBLIC_ROLES.has(roleKey) || !PUBLIC_REGISTER_ROLES.has(roleKey)) {
     throw new ApiError(
       403,
-      'Forbidden: Admin (Auditor), Tech Head, and Tech specialists cannot self-register. Contact your administrator.'
+      'Forbidden: Tech Head and Tech specialists cannot self-register. Contact your administrator.'
     );
   }
 

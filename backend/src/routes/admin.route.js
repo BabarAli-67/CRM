@@ -17,7 +17,7 @@ import { validate } from '../middlewares/validate.middleware.js';
 
 const router = Router();
 
-router.use(protect, restrictTo('super_admin', 'admin'), blockReadOnlyAdmin);
+router.use(protect, restrictTo('super_admin'), blockReadOnlyAdmin);
 
 router.get('/callbacks', getAdminCallbacks);
 

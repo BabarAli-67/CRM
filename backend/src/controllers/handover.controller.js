@@ -2395,8 +2395,7 @@ export const serveClientCommentAttachment = asyncHandler(async (req, res) => {
   } else if (
     role !== 'cst_manager' &&
     role !== 'tech_head' &&
-    role !== 'super_admin' &&
-    role !== 'admin'
+    role !== 'super_admin'
   ) {
     throw new ApiError(
       403,
@@ -2457,8 +2456,7 @@ export const deleteClientCommentAttachment = asyncHandler(async (req, res) => {
   } else if (
     role !== 'cst_manager' &&
     role !== 'tech_head' &&
-    role !== 'super_admin' &&
-    role !== 'admin'
+    role !== 'super_admin'
   ) {
     throw new ApiError(
       403,
@@ -2484,8 +2482,7 @@ export const deleteClientCommentAttachment = asyncHandler(async (req, res) => {
     role === 'cst_manager' ||
     role === 'tech_head' ||
     role === 'tech_team' ||
-    role === 'super_admin' ||
-    role === 'admin';
+    role === 'super_admin';
   if (!isAuthor && !canModerate) {
     throw new ApiError(403, 'Not allowed to delete this attachment');
   }
@@ -2559,7 +2556,7 @@ export const saveLivePortfolio = asyncHandler(async (req, res) => {
   }
 
   const role = req.user.role;
-  const isCst = role === 'cst_manager' || role === 'super_admin' || role === 'admin';
+  const isCst = role === 'cst_manager' || role === 'super_admin';
   const isAssignedTech =
     role === 'tech_team' && isUserAssignedTech(lead, req.user._id);
   const isTechHead = role === 'tech_head';
@@ -2894,7 +2891,7 @@ export const serveMonthlyReport = asyncHandler(async (req, res) => {
 
   const role = req.user.role;
   const isCst =
-    role === 'cst_manager' || role === 'super_admin' || role === 'admin';
+    role === 'cst_manager' || role === 'super_admin';
   const isAssignedTech =
     role === 'tech_team' && isUserAssignedTech(lead, req.user._id);
   const isTechHead = role === 'tech_head';

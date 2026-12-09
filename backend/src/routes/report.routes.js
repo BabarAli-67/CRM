@@ -16,21 +16,21 @@ router.use(protect);
 
 router.get(
   '/monthly',
-  restrictTo('super_admin', 'admin'),
+  restrictTo('super_admin'),
   blockReadOnlyAdmin,
   getMonthlyReport
 );
 
 router.get(
   '/sales-department',
-  restrictTo('super_admin', 'admin'),
+  restrictTo('super_admin'),
   blockReadOnlyAdmin,
   getSalesDepartmentReport
 );
 
 router.get(
   '/performance',
-  restrictTo('super_admin', 'admin'),
+  restrictTo('super_admin'),
   blockReadOnlyAdmin,
   getPerformanceReport
 );
@@ -44,14 +44,14 @@ router.put(
 
 router.get(
   '/cst-department',
-  restrictTo('super_admin', 'admin'),
+  restrictTo('super_admin'),
   blockReadOnlyAdmin,
   getCstDepartmentReport
 );
 
 router.get(
   '/tech-department',
-  restrictTo('super_admin', 'admin'),
+  restrictTo('super_admin'),
   blockReadOnlyAdmin,
   getTechDepartmentReport
 );

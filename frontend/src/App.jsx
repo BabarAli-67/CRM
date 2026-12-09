@@ -3,7 +3,6 @@ import RoleRoute from './components/RoleRoute.component.jsx';
 import LoginPage from './pages/Login.page.jsx';
 import RegisterPage from './pages/Register.page.jsx';
 import AdminDashboardPage from './pages/AdminDashboard.page.jsx';
-import AdminMonitorPage from './pages/AdminMonitor.page.jsx';
 import AllCallbacksPage from './pages/admin/AllCallbacksPage.jsx';
 import PipelineOverviewPage from './pages/admin/PipelineOverviewPage.jsx';
 import MonthlyReportPage from './pages/admin/MonthlyReportPage.jsx';
@@ -61,17 +60,9 @@ function App() {
         }
       />
       <Route
-        path="/admin/monitor"
-        element={
-          <RoleRoute allowedRoles={['admin']}>
-            <AdminMonitorPage />
-          </RoleRoute>
-        }
-      />
-      <Route
         path="/admin/callbacks"
         element={
-          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+          <RoleRoute allowedRoles={['super_admin']}>
             <AllCallbacksPage />
           </RoleRoute>
         }
@@ -79,7 +70,7 @@ function App() {
       <Route
         path="/admin/pipeline"
         element={
-          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+          <RoleRoute allowedRoles={['super_admin']}>
             <PipelineOverviewPage />
           </RoleRoute>
         }
@@ -87,7 +78,7 @@ function App() {
       <Route
         path="/admin/departments/sales"
         element={
-          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+          <RoleRoute allowedRoles={['super_admin']}>
             <SalesDepartmentPage />
           </RoleRoute>
         }
@@ -95,7 +86,7 @@ function App() {
       <Route
         path="/admin/departments/tech"
         element={
-          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+          <RoleRoute allowedRoles={['super_admin']}>
             <TechDepartmentPage />
           </RoleRoute>
         }
@@ -103,7 +94,7 @@ function App() {
       <Route
         path="/admin/departments/tech/person/:userId"
         element={
-          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+          <RoleRoute allowedRoles={['super_admin']}>
             <AdminTechPersonDetailPage />
           </RoleRoute>
         }
@@ -111,7 +102,7 @@ function App() {
       <Route
         path="/admin/departments/tech/project/:id"
         element={
-          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+          <RoleRoute allowedRoles={['super_admin']}>
             <AdminTechProjectDetailPage />
           </RoleRoute>
         }
@@ -119,7 +110,7 @@ function App() {
       <Route
         path="/admin/departments/cst"
         element={
-          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+          <RoleRoute allowedRoles={['super_admin']}>
             <CstDepartmentPage />
           </RoleRoute>
         }
@@ -127,7 +118,7 @@ function App() {
       <Route
         path="/admin/performance"
         element={
-          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+          <RoleRoute allowedRoles={['super_admin']}>
             <PerformancePage />
           </RoleRoute>
         }
@@ -135,7 +126,7 @@ function App() {
       <Route
         path="/admin/reports/monthly"
         element={
-          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+          <RoleRoute allowedRoles={['super_admin']}>
             <MonthlyReportPage />
           </RoleRoute>
         }
@@ -263,7 +254,7 @@ function App() {
       <Route
         path="/admin/client/:id"
         element={
-          <RoleRoute allowedRoles={['super_admin', 'admin']}>
+          <RoleRoute allowedRoles={['super_admin']}>
             <ClientDetailPage />
           </RoleRoute>
         }

@@ -22,7 +22,6 @@ import { currentPktMonth } from '../../utils/pktMonth.util.js';
 import TargetProgressBar from '../sales/TargetProgressBar.jsx';
 const ROLE_LABELS = {
   super_admin: 'Super Admin',
-  admin: 'Admin Auditor',
   sales_agent: 'Sales Agent',
   closer: 'Closer',
   cst_manager: 'CST Manager',

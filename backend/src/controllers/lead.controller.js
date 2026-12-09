@@ -57,7 +57,6 @@ const refId = (ref) => {
 const canAccessLead = (lead, user) => {
   if (
     user.role === 'super_admin' ||
-    user.role === 'admin' ||
     user.role === 'cst_manager'
   ) {
     return true;
@@ -1052,11 +1051,10 @@ export const getLeadById = asyncHandler(async (req, res) => {
     req.user.role === 'cst_manager' ||
     req.user.role === 'tech_team' ||
     req.user.role === 'tech_head' ||
-    req.user.role === 'super_admin' ||
-    req.user.role === 'admin'
+    req.user.role === 'super_admin'
   ) {
     const viewerRole =
-      req.user.role === 'super_admin' || req.user.role === 'admin'
+      req.user.role === 'super_admin'
         ? 'tech_head'
         : req.user.role;
     const rawComments = Array.isArray(leadObj?.handover?.comments)
@@ -1119,8 +1117,7 @@ export const getLeadById = asyncHandler(async (req, res) => {
       unreadCommentCount: leadObj.unreadCommentCount,
     };
   } else if (
-    req.user.role === 'super_admin' ||
-    req.user.role === 'admin'
+    req.user.role === 'super_admin'
   ) {
     // SA + Auditor: expose plain cardNumber/cvc from every stored alias.
     payloadLead = exposeStoredCardFieldsForAdmin(leadObj);

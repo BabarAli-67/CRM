@@ -38,7 +38,6 @@ const userSchema = new mongoose.Schema(
     requestedRole: {
       type: String,
       enum: [
-        'admin',
         'sales_agent',
         'closer',
         'cst_manager',
@@ -51,7 +50,6 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: [
         'super_admin',
-        'admin',
         'sales_agent',
         'closer',
         'cst_manager',
@@ -65,7 +63,7 @@ const userSchema = new mongoose.Schema(
       enum: ['pending', 'approved', 'rejected'],
       default: 'pending',
     },
-    // isAdmin is true ONLY for role: 'super_admin'. The 'admin' role (Auditor) always has isAdmin: false.
+    // isAdmin is true ONLY for role: 'super_admin'.
     isAdmin: {
       type: Boolean,
       default: false,

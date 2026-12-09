@@ -261,28 +261,34 @@ export default function TechDepartmentPage() {
     const reportById = new Map(
       personReports.map((row) => [String(row.userId), row])
     );
-    return techUsers.map((userRow) => {
-      const report = reportById.get(String(userRow.userId));
-      const assignedProjects = Array.isArray(report?.projects)
-        ? report.projects
-        : [];
-      const activeProjects = assignedProjects.filter(
-        (p) => p.progress === 'in_progress'
-      );
-      return {
-        userId: userRow.userId,
-        fullName: userRow.fullName || report?.fullName || null,
-        username: userRow.username || report?.username || null,
-        email: userRow.email || report?.email || null,
-        roleLabel: userRow.roleLabel || report?.roleLabel || null,
-        status: userRow.status || report?.status || null,
-        assignedCount: report?.assignedCount ?? assignedProjects.length,
-        completedCount: report?.completedCount ?? 0,
-        pendingCount: report?.pendingCount ?? activeProjects.length,
-        assignedProjects,
-        activeProjects,
-      };
-    });
+    // People tab shows specialists / interns only — Tech Head lives in Reports.
+    return techUsers
+      .filter(
+        (userRow) =>
+          userRow.role !== 'tech_head' && userRow.roleLabel !== 'Tech Head'
+      )
+      .map((userRow) => {
+        const report = reportById.get(String(userRow.userId));
+        const assignedProjects = Array.isArray(report?.projects)
+          ? report.projects
+          : [];
+        const activeProjects = assignedProjects.filter(
+          (p) => p.progress === 'in_progress'
+        );
+        return {
+          userId: userRow.userId,
+          fullName: userRow.fullName || report?.fullName || null,
+          username: userRow.username || report?.username || null,
+          email: userRow.email || report?.email || null,
+          roleLabel: userRow.roleLabel || report?.roleLabel || null,
+          status: userRow.status || report?.status || null,
+          assignedCount: report?.assignedCount ?? assignedProjects.length,
+          completedCount: report?.completedCount ?? 0,
+          pendingCount: report?.pendingCount ?? activeProjects.length,
+          assignedProjects,
+          activeProjects,
+        };
+      });
   }, [techUsers, personReports]);
 
   const filteredPeople = useMemo(() => {

@@ -27,7 +27,6 @@ const ROLE_OPTIONS = [
 
 const ROLE_LABELS = {
   ...Object.fromEntries(ROLE_OPTIONS.map((o) => [o.value, o.label])),
-  admin: 'Admin (Auditor)',
   tech_head: 'Tech Head',
   tech_team: 'Tech Team Member',
   super_admin: 'Super Admin',
@@ -82,6 +81,7 @@ export default function UserRoster({ readOnly = false }) {
       (u) =>
         u.fullName?.toLowerCase().includes(q) ||
         u.username?.toLowerCase().includes(q) ||
+        u.email?.toLowerCase().includes(q) ||
         u.role?.toLowerCase().includes(q) ||
         u.status?.toLowerCase().includes(q) ||
         u.jd?.toLowerCase().includes(q)
@@ -237,7 +237,7 @@ export default function UserRoster({ readOnly = false }) {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search name, username, role, JD, status…"
+          placeholder="Search name, username, email, role, JD, status…"
           className={`w-full max-w-md ${ADMIN_INPUT}`}
           aria-label="Search users"
         />
@@ -265,8 +265,8 @@ export default function UserRoster({ readOnly = false }) {
             Create Sales Agent / Closer / CST Manager
           </p>
           <p className="text-xs text-zinc-500">
-            Admin (Auditor) and Tech Head are provisioned via server `.env`. Tech
-            specialists are created only by Tech Head → Team Management.
+            Tech Head is provisioned via server `.env`. Tech specialists are
+            created only by Tech Head → Team Management.
           </p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <input
@@ -364,6 +364,7 @@ export default function UserRoster({ readOnly = false }) {
               <tr>
                 <th className="px-4 py-3 font-medium">Full Name</th>
                 <th className="px-4 py-3 font-medium">Username</th>
+                <th className="px-4 py-3 font-medium">Email</th>
                 <th className="px-4 py-3 font-medium">Phone</th>
                 <th className="px-4 py-3 font-medium">Role</th>
                 <th className="px-4 py-3 font-medium">JD / Mentor</th>
@@ -420,6 +421,9 @@ export default function UserRoster({ readOnly = false }) {
                       ) : (
                         user.username
                       )}
+                    </td>
+                    <td className="px-4 py-4 text-zinc-400">
+                      {user.email || '—'}
                     </td>
                     <td className="px-4 py-4 text-zinc-400">
                       {!readOnly && isEditing ? (

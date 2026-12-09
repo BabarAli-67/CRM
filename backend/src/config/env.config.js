@@ -14,14 +14,6 @@ const env = cleanEnv(process.env, {
   ADMIN_EMAIL: email({ default: 'admin@flashdigital.com' }),
   ADMIN_PASSWORD: str(),
   /**
-   * Admin (Auditor) — env-provisioned only (never public register).
-   * Prefer AUDITOR_USERNAME; AUDITOR_EMAIL local-part used as fallback username.
-   */
-  AUDITOR_NAME: str({ default: 'Admin Auditor' }),
-  AUDITOR_USERNAME: str({ default: '' }),
-  AUDITOR_EMAIL: str({ default: '' }),
-  AUDITOR_PASSWORD: str(),
-  /**
    * Tech Head — env-provisioned only (never public register).
    * Prefer TECH_HEAD_USERNAME; TECH_HEAD_EMAIL local-part used as fallback username.
    */

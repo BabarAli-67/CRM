@@ -24,7 +24,6 @@ export default function LoginPage() {
 
       const roleRoutes = {
         super_admin: '/admin',
-        admin: '/admin/monitor',
         sales_agent: '/dashboard/sales-agent',
         closer: '/dashboard/closer',
         cst_manager: '/dashboard/cst-manager',

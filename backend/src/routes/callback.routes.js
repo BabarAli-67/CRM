@@ -57,7 +57,7 @@ router.post(
 
 router.get(
   '/',
-  restrictTo('super_admin', 'admin'),
+  restrictTo('super_admin'),
   blockReadOnlyAdmin,
   getAllCallbacks
 );

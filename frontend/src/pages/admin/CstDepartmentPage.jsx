@@ -25,6 +25,16 @@ const FILTERS = [
   { id: 'unpaid', label: 'Unpaid / Pending' },
 ];
 
+const RANGE_PRESETS = [
+  { id: 'today', label: 'Today' },
+  { id: 'week', label: 'This Week' },
+  { id: 'month', label: 'This Month' },
+  { id: 'custom', label: 'Custom Date Range' },
+];
+
+const pktTodayKey = () =>
+  new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+
 function SummaryCard({ label, value, active, onClick, hint }) {
   return (
     <button
@@ -54,9 +64,29 @@ export default function CstDepartmentPage() {
   const [search, setSearch] = useState('');
   const [selectedLeadId, setSelectedLeadId] = useState(null);
 
+  const today = pktTodayKey();
+  const [preset, setPreset] = useState('month');
+  const [customFrom, setCustomFrom] = useState(today);
+  const [customTo, setCustomTo] = useState(today);
+  const [appliedCustom, setAppliedCustom] = useState({
+    from: today,
+    to: today,
+  });
+
+  const queryParams = useMemo(() => {
+    if (preset === 'custom') {
+      return {
+        preset: 'custom',
+        from: appliedCustom.from,
+        to: appliedCustom.to,
+      };
+    }
+    return { preset };
+  }, [preset, appliedCustom]);
+
   const { data, isLoading, isError, error, isFetching } = useQuery({
-    queryKey: ['cstDepartmentReport'],
-    queryFn: getCstDepartmentReport,
+    queryKey: ['cstDepartmentReport', queryParams],
+    queryFn: () => getCstDepartmentReport(queryParams),
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
   });
@@ -88,18 +118,82 @@ export default function CstDepartmentPage() {
   }, [clients, filter, search]);
 
   const limitedClients = useLimitedList(filteredClients, {
-    resetKey: `cst:${filter}:${search.trim().toLowerCase()}`,
+    resetKey: `cst:${filter}:${search.trim().toLowerCase()}:${JSON.stringify(queryParams)}`,
     dateFields: ['handedOverAt', 'closedAt', 'updatedAt'],
   });
 
   const selectFilter = (next) => setFilter(next);
 
+  const applyCustomRange = () => {
+    if (!customFrom || !customTo) return;
+    if (customTo < customFrom) return;
+    setAppliedCustom({ from: customFrom, to: customTo });
+    setPreset('custom');
+  };
+
   return (
     <AdminShell title="CST">
       <div className="space-y-6">
         <p className="text-sm text-zinc-400">
-          CST clients · payments · full lifecycle history · read-only for
-          Auditor
+          CST clients · payments · full lifecycle history · Asia/Karachi ·
+          read-only for Auditor
+        </p>
+
+        <div
+          className={`${ADMIN_CARD} flex flex-wrap items-end justify-between gap-4`}
+        >
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="CST period">
+            {RANGE_PRESETS.map((item) => {
+              const active = preset === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setPreset(item.id)}
+                  className={active ? ADMIN_BTN_PRIMARY : ADMIN_BTN_GHOST}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {preset === 'custom' ? (
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="block space-y-1.5 text-sm text-zinc-300">
+                <span>From</span>
+                <input
+                  type="date"
+                  value={customFrom}
+                  onChange={(e) => setCustomFrom(e.target.value)}
+                  className={ADMIN_INPUT}
+                />
+              </label>
+              <label className="block space-y-1.5 text-sm text-zinc-300">
+                <span>To</span>
+                <input
+                  type="date"
+                  value={customTo}
+                  onChange={(e) => setCustomTo(e.target.value)}
+                  className={ADMIN_INPUT}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={applyCustomRange}
+                className={ADMIN_BTN_PRIMARY}
+              >
+                Apply
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        <p className="text-sm text-zinc-400">
+          Showing{' '}
+          <span className="text-zinc-200">{data?.period?.label || '—'}</span>
           {isFetching && !isLoading ? ' · refreshing…' : ''}
         </p>
 
@@ -152,12 +246,12 @@ export default function CstDepartmentPage() {
                 <SummaryCard
                   label="CST Upsell Revenue"
                   value={formatMoneyAmount(summary?.cstUpsellRevenue)}
-                  hint="CST ledger upsells"
+                  hint={`CST ledger upsells · ${data?.period?.label || 'period'}`}
                 />
                 <SummaryCard
                   label="CST Retention Revenue"
                   value={formatMoneyAmount(summary?.cstRetentionRevenue)}
-                  hint="Retention payments"
+                  hint={`Retention payments · ${data?.period?.label || 'period'}`}
                 />
               </div>
             </section>
@@ -209,7 +303,7 @@ export default function CstDepartmentPage() {
               <AdminTableScroll>
                 {filteredClients.length === 0 ? (
                   <p className="py-10 text-center text-sm text-zinc-500">
-                    No CST clients match this filter.
+                    No CST clients match this period and filter.
                   </p>
                 ) : (
                   <table className="min-w-full text-left text-sm text-zinc-200">

@@ -15,7 +15,6 @@ export const normalizeRole = (role) => {
     sales: 'sales_agent',
     salesagent: 'sales_agent',
     sales_agent: 'sales_agent',
-    auditor: 'admin',
     tech: 'tech_team',
     techteam: 'tech_team',
     tech_head: 'tech_head',

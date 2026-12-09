@@ -1,9 +1,8 @@
 export const SALES_SILO = ['sales_agent', 'closer'];
-export const LEADERSHIP = ['super_admin', 'admin'];
+export const LEADERSHIP = ['super_admin'];
 
 const ALL_ROLES = [
   'super_admin',
-  'admin',
   'sales_agent',
   'closer',
   'cst_manager',
@@ -15,7 +14,7 @@ const ALL_ROLES = [
  * Whether two users are allowed to open/message a 1:1 conversation.
  *
  * Hierarchy:
- * - Super Admin / Admin ↔ anyone
+ * - Super Admin ↔ anyone
  * - Sales silo (Agent ↔ Closer) unchanged; never cross into Tech/CST
  * - CST Manager ↔ Tech Head (+ other CST Managers); never individual Tech members
  * - Tech Head ↔ CST Manager + all Tech members
